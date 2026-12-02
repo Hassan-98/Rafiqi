@@ -11,9 +11,9 @@ import { useSettingsStore } from '@/store/settingsStore';
 import { useTargetsStore } from '@/store/targetsStore';
 import { collectBadgeSnapshot, useBadgeMetricsStore } from '@/services/BadgeEngine';
 import { rescheduleSmartNotifications, watchSlice } from '@/services/smartNotifications';
-import { SLEEP_ADHKAR } from '@/components/adhkar/adhkarSets';
-import { morningAdhkar, eveningAdhkar, briefAdhkar } from '@/data/adhkar';
+import { useCustomAzkarStore } from '@/store/customAzkarStore';
 import { scoreDay, type DayScore, type ScoreInput } from '@/services/leaderboardScore';
+import { recitedSeconds } from '@/data/adhkar';
 import {
   crownOf,
   liveCrowns,
@@ -29,7 +29,6 @@ import { toast } from '@/store/toastStore';
 import { useNotificationStore } from '@/store/notificationStore';
 import { registerCompanionSource } from '@/services/attention/registry';
 import { raceMoments } from '@/services/raceMoments';
-import type { DhikrItem } from '@/types';
 
 /**
  * «الترتيب» client: scores the day locally (leaderboardScore.ts), uploads the
@@ -109,20 +108,31 @@ export function backfillDays(now = new Date()): string[] {
 }
 
 // ── local points ───────────────────────────────────────────────────────────
-const repsOf = (items: DhikrItem[]) => items.reduce((n, it) => n + (it.count || 1), 0);
+/** «المزيد» seconds per rep by id — loaded the first time one of its sets is read (the library is 300 KB). */
+let library: Record<string, number> | undefined;
+
+/** Seconds per rep of the user's own sets and «المزيد» (built-ins are known to the scorer). */
+function dhikrSeconds(events: ScoreInput['events']): Record<string, number> {
+  if (!library && events.some((e) => e.domain === 'dhikr' && e.refId?.startsWith('lib-'))) {
+    library = {};
+    void import('@/data/adhkarLibrary')
+      .then((m) => {
+        for (const c of m.ADHKAR_LIBRARY) for (const it of c.items) library![it.id] = recitedSeconds(it.arabic);
+      })
+      .catch(() => (library = undefined));
+  }
+  const out: Record<string, number> = { ...library };
+  for (const set of useCustomAzkarStore.getState().sets) for (const it of set.items) out[it.id] ??= recitedSeconds(it.arabic);
+  return out;
+}
 
 function scoreInput(): ScoreInput {
+  const snap = collectBadgeSnapshot();
   return {
-    ...collectBadgeSnapshot(),
+    ...snap,
     targets: useTargetsStore.getState().targets,
     periods: useTargetsStore.getState().history,
-    setReps: {
-      // The FULL sets, «مختصر» or not — the brief set earns its share (owner 2026-11-18).
-      morning: repsOf(morningAdhkar),
-      evening: repsOf(eveningAdhkar),
-      sleep: repsOf(SLEEP_ADHKAR),
-    },
-    briefReps: { morning: repsOf(briefAdhkar(morningAdhkar, true)), evening: repsOf(briefAdhkar(eveningAdhkar, true)) },
+    dhikrSeconds: dhikrSeconds(snap.events),
   };
 }
 

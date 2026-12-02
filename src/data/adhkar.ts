@@ -139,6 +139,15 @@ export function briefAdhkar(items: DhikrItem[], brief: boolean): DhikrItem[] {
   return cut.map((it) => (BRIEF_OVERRIDE[it.id] ? { ...it, ...BRIEF_OVERRIDE[it.id] } : it));
 }
 
+/**
+ * Seconds one repetition takes to say: ≈ 10 Arabic letters a second (no harakat;
+ * «ﷺ» said in full). ONE pace for the time shown on a set and for its points in
+ * «الترتيب», a dhikr's and a wird's alike (owner 2026-12-02: «سبحان الله وبحمده»
+ * ×100 ≈ 3 minutes, not the 5 of the old per-word pace).
+ */
+export const recitedSeconds = (text: string): number =>
+  (text.replace(/ﷺ/g, ' صلى الله عليه وسلم ').match(/[ء-ي]/g) ?? []).length / 10;
+
 /** All adhkar grouped by category */
 export const allAdhkar: DhikrItem[] = [
   ...morningAdhkar,

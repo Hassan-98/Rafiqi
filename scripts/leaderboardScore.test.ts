@@ -7,6 +7,8 @@ import assert from 'node:assert/strict';
 import { scoreDay, wirdWeight, LB, type ScoreInput, type WirdInput } from '@/services/leaderboardScore';
 import { CHORES, choreOf, choresFor } from '@/data/houseChores';
 import type { MushafiSession } from '@/store/mushafiStore';
+import { briefAdhkar, eveningAdhkar, morningAdhkar, sleepAdhkar } from '@/data/adhkar';
+import type { DhikrItem } from '@/types';
 
 const K = '2026-11-14';
 const Y = '2026-11-13';
@@ -59,9 +61,10 @@ assert.deepEqual(scoreDay(base(), K).parts, []);
   };
   assert.equal(part(s, 'fard'), 5 * LB.fard);
   assert.equal(part(s, 'mosque'), LB.mosqueHeavy + LB.mosque);
-  assert.equal(part(s, 'after'), 3 * LB.after);
+  // By length (owner 2026-12-02): after Fajr ≈ 5.4 min (its ×10 tahlil, the muawwidhat ×3), Dhuhr and Asr ≈ 3.2.
+  assert.equal(part(s, 'after'), 12);
   assert.equal(part(s, 'rawatib'), (2 + 4 + 2) * LB.rawatib);
-  assert.equal(pts(s), 5 * LB.fard + LB.mosqueHeavy + LB.mosque + 3 * LB.after + 8 * LB.rawatib);
+  assert.equal(pts(s), 5 * LB.fard + LB.mosqueHeavy + LB.mosque + 12 + 8 * LB.rawatib);
   assert.equal(pts(s, Y), 0, 'other days untouched');
 }
 
@@ -104,14 +107,34 @@ assert.deepEqual(scoreDay(base(), K).parts, []);
   assert.equal(part(s, 'sadaqah'), LB.sadaqah);
 }
 
-// Adhkar sets pro rata to their full reps; a second reading can't exceed the set.
+// Adhkar earn like a wird (owner 2026-12-02): every rep recited × its text's length — no fixed number.
 {
   const s = base();
-  s.setReps = { morning: 100, evening: 100 };
-  s.events = [ev(K, 'dhikr', 'morning', 50), ev(K, 'dhikr', 'evening', 300), ev(K, 'dhikr', 'sleep', 3)];
-  assert.equal(part(s, 'morning'), LB.morning / 2);
-  assert.equal(part(s, 'evening'), LB.evening);
-  assert.equal(part(s, 'sleep'), LB.sleep, 'no set size → any reading counts whole');
+  const read = (refId: string, items: DhikrItem[]) => items.map((it) => ({ ...ev(K, 'dhikr', refId, it.count), subId: it.id }));
+  s.events = read('morning', morningAdhkar);
+  assert.equal(part(s, 'morning'), 24, 'the full morning set ≈ 24 minutes');
+  s.events = read('morning', briefAdhkar(morningAdhkar, true));
+  assert.equal(part(s, 'morning'), 9, 'the brief one ≈ 9');
+  s.events = read('evening', eveningAdhkar);
+  assert.equal(part(s, 'evening'), 21);
+  s.events = read('sleep', sleepAdhkar);
+  assert.equal(part(s, 'sleep'), 4);
+  // The same text weighs the same in a wird.
+  const tahlil = morningAdhkar.find((it) => it.id === 'morning-29')!;
+  s.events = [{ ...ev(K, 'dhikr', 'morning', 100), subId: tahlil.id }];
+  assert.equal(part(s, 'morning'), wirdWeight(wird({ id: 't', note: tahlil.arabic })), 'tahlil ×100: dhikr = wird');
+  // Half of it read = half.
+  s.events = [{ ...ev(K, 'dhikr', 'morning', 50), subId: tahlil.id }];
+  assert.equal(part(s, 'morning'), Math.round(wirdWeight(wird({ id: 't', note: tahlil.arabic })) / 2));
+  // أذكار الصلاة read in the app are scored from the prayer log only — never twice.
+  s.events = [{ ...ev(K, 'dhikr', 'postPrayer', 33), subId: 'postPrayer-ib78' }];
+  assert.equal(pts(s), 0);
+  // «المزيد» / the user's own sets: by the length handed in; unknown → the logged text.
+  const text = 'لا إله إلا الله وحده لا شريك له، له الملك وله الحمد وهو على كل شيء قدير';
+  s.events = [{ ...ev(K, 'dhikr', 'lib-9', 100), subId: 'ib-999', detail: text }];
+  assert.equal(part(s, 'adhkar'), wirdWeight(wird({ id: 't', note: text })), 'unknown id → its logged text');
+  s.dhikrSeconds = { 'ib-999': 6 };
+  assert.equal(part(s, 'adhkar'), 10, '100 × 6 s = 10 minutes');
 }
 
 // Tasbih: 2 per hundred, up to a thousand a day.
@@ -362,33 +385,3 @@ const range = (a: number, z: number) => Array.from({ length: z - a + 1 }, (_, i)
 
 console.log('leaderboardScore: all checks passed');
 
-// «مختصر» morning / evening: the brief set earns half — the same 5 for both (owner 2026-11-18); the full set 10.
-{
-  const s = base();
-  s.setReps = { morning: 374, evening: 274 };
-  s.briefReps = { morning: 78, evening: 78 };
-  s.events = [
-    { ts: 0, dateKey: K, domain: 'dhikr', refId: 'morning', title: '', amount: 78 },
-    { ts: 0, dateKey: K, domain: 'dhikr', refId: 'evening', title: '', amount: 78 },
-  ] as never;
-  assert.equal(part(s, 'morning'), LB.morning / 2, 'brief morning = 5');
-  assert.equal(part(s, 'evening'), LB.evening / 2, 'brief evening = 5 — equal to the morning');
-  s.events = [{ ts: 0, dateKey: K, domain: 'dhikr', refId: 'morning', title: '', amount: 374 }] as never;
-  assert.equal(part(s, 'morning'), LB.morning, 'the full set = 10');
-  s.events = [{ ts: 0, dateKey: K, domain: 'dhikr', refId: 'morning', title: '', amount: 39 }] as never;
-  assert.equal(part(s, 'morning'), Math.round(LB.morning / 4), 'half the brief set = a quarter');
-  s.events = [{ ts: 0, dateKey: K, domain: 'dhikr', refId: 'morning', title: '', amount: 226 }] as never;
-  assert.equal(part(s, 'morning'), Math.round(LB.morning * 0.75), 'halfway from brief to full = 7.5 → 8');
-  // «لا إله إلا الله وحده لا شريك له» ×100 adds LB.tahlil on top (owner 2026-11-20: 12 in all), pro rata.
-  s.events = [
-    { ts: 0, dateKey: K, domain: 'dhikr', refId: 'morning', title: '', amount: 274 },
-    { ts: 0, dateKey: K, domain: 'dhikr', refId: 'morning', subId: 'morning-29', title: '', amount: 100 },
-  ] as never;
-  assert.equal(part(s, 'morning'), LB.morning + LB.tahlil, 'the full set with the tahlil = 12');
-  s.events = [{ ts: 0, dateKey: K, domain: 'dhikr', refId: 'evening', subId: 'evening-28', title: '', amount: 50 }] as never;
-  // 50 reps < the brief set's 78 → 5 × 50/78, plus half the tahlil's 2
-  assert.equal(part(s, 'evening'), Math.round((LB.evening / 2) * (50 / 78) + LB.tahlil / 2), 'half the tahlil = half its 2');
-  s.events = [{ ts: 0, dateKey: K, domain: 'dhikr', refId: 'morning', subId: 'morning-30', title: '', amount: 100 }] as never;
-  // 100 reps: past the brief set → 5 + 5 × 22/296, and no bonus
-  assert.equal(part(s, 'morning'), Math.round(LB.morning / 2 + (LB.morning / 2) * (22 / 296)), 'another ×100 dhikr earns no bonus');
-}

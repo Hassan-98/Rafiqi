@@ -13,7 +13,9 @@
  * woman down for a day Allah excused her — her breakdown never leaves the device.
  */
 import { format } from 'date-fns';
-import { adhkarCountOf, duhaRakaatOf, rawatibRakaatOf, PRAYERS_ORDER } from '@/store/prayerLogStore';
+import { duhaRakaatOf, rawatibRakaatOf, PRAYERS_ORDER } from '@/store/prayerLogStore';
+import { eveningAdhkar, morningAdhkar, postPrayerAdhkar, sleepAdhkar, briefAdhkar, recitedSeconds } from '@/data/adhkar';
+import { postPrayerItems } from '@/components/adhkar/postPrayer';
 import { quranTypeStats, sessionCredit, sessionStats } from '@/store/mushafiStore';
 import { QURAN_TYPE_IDS } from '@/data/quranTypes';
 import { chorePoints } from '@/data/houseChores';
@@ -23,8 +25,18 @@ import { qadaPointsOn, QADA_POINTS } from '@/services/qadaPlan';
 import { programPointsOn, PROGRAM_POINTS } from '@/store/programsModel';
 import { fridayReviewPointsOn, REVIEW_POINTS } from '@/services/fridayReview';
 import type { BadgeSnapshot } from '@/services/badgeMetrics';
-import type { PrayerName } from '@/types';
+import type { DhikrItem, PrayerName } from '@/types';
 import type { Target, TargetPeriodRecord, TargetUnit } from '@/store/targetsStore';
+
+const setSeconds = (items: DhikrItem[]) => items.reduce((n, it) => n + (it.count || 1) * recitedSeconds(it.arabic), 0);
+/** Seconds per rep of every built-in dhikr, by id — the user's sets and «المزيد» come in ScoreInput.dhikrSeconds. */
+const BUILTIN_SECONDS: Record<string, number> = Object.fromEntries(
+  [...morningAdhkar, ...eveningAdhkar, ...sleepAdhkar, ...postPrayerAdhkar].map((it) => [it.id, recitedSeconds(it.arabic)]),
+);
+/** One reading of أذكار ما بعد each prayer (Fajr and Maghrib carry more). */
+const AFTER_SECONDS = Object.fromEntries(
+  PRAYERS_ORDER.map((p) => [p, setSeconds(postPrayerItems(p, postPrayerAdhkar))]),
+) as Record<PrayerName, number>;
 
 export const LB = {
   fard: 15,
@@ -32,8 +44,6 @@ export const LB = {
    *  is the better one). Fajr and Isha weigh more («أثقل الصلاة على المنافقين»). */
   mosque: 3,
   mosqueHeavy: 5,
-  /** أذكار ما بعد كل صلاة. */
-  after: 3,
   /** Per rak'ah of the rawatib (12 a day). */
   rawatib: 2,
   /** Per rak'ah of الضحى, up to 12 (the largest option the log offers). */
@@ -45,12 +55,6 @@ export const LB = {
   witr: 5,
   lastThird: 5,
   fasting: 30,
-  morning: 10,
-  evening: 10,
-  /** On top of the morning / evening set: «لا إله إلا الله وحده لا شريك له…» ×100 (owner 2026-11-20:
-   *  long, takes time, and weighty) — 12 in all, pro rata to its count. */
-  tahlil: 2,
-  sleep: 2,
   /** Per page of a ختمة read (تلاوة/تفسير) / listened, or of a session in مصحفي (2026-11-20) —
    *  reading outside both earns nothing. A session's page a khatma already counted that day counts once. */
   pageRead: 2,
@@ -60,7 +64,8 @@ export const LB = {
   /** A page memorized for the FIRST time in a hifz session (owner 2026-11-20: 15 — was 30 the same day). */
   hifzPage: 15,
   /** A wird completed that day (pro rata): per minute it takes (wirdWeight) — no ceiling
-   *  (owner 2026-11-19: a thousand must not weigh the same as two hundred). */
+   *  (owner 2026-11-19: a thousand must not weigh the same as two hundred). Every dhikr
+   *  too, by what was recited (owner 2026-12-02: «مثل الاوراد… وليس رقم ثابت»). */
   wirdPerMinute: 1, // halved the same day (owner) — also = a khatma's Qur'an rate (a page ≈ 2 min = 2)
   /** Points per hundred tasbih (owner 2026-11-19: 2, was 1), counted up to tasbihMax hundreds a day. */
   tasbih: 2,
@@ -87,6 +92,9 @@ export interface LbRule {
 
 const silatPts = Object.values(CONTACT).map((c) => c.points);
 
+/** Points for `secs` of recitation, at the wird's rate. */
+const recitedPts = (secs: number) => Math.round((secs / 60) * LB.wirdPerMinute);
+
 /** «كيف تُحتسب النقاط» — grouped like the app's sections, from the same numbers. */
 export const LB_RULES: { title: string; rules: LbRule[] }[] = [
   // Related items share one row (owner 2026-11-27): one line per worship, its
@@ -97,7 +105,11 @@ export const LB_RULES: { title: string; rules: LbRule[] }[] = [
       { label: 'كل صلاة مفروضة', points: `${LB.fard}`, note: `وكذلك الفائتة إذا قضيتها: حتى ${QADA_POINTS.prayerMax} صلوات في اليوم` },
       { label: 'جماعةً في المسجد', points: `+${LB.mosque}`, note: `الفجر والعشاء +${LB.mosqueHeavy}`, for: 'male' },
       { label: 'على وقتها', points: `+${LB.mosque}`, note: `الفجر والعشاء +${LB.mosqueHeavy}`, for: 'female' },
-      { label: 'أذكار بعد كل صلاة', points: `${LB.after}` },
+      {
+        label: 'أذكار بعد كل صلاة',
+        points: `${recitedPts(AFTER_SECONDS.dhuhr)}–${recitedPts(AFTER_SECONDS.fajr)}`,
+        note: `بطولها كالوِرد: بعد الفجر والمغرب ${recitedPts(AFTER_SECONDS.fajr)}، وبعد غيرهما ${recitedPts(AFTER_SECONDS.dhuhr)}`,
+      },
       { label: 'السنن الرواتب، لكل ركعة', points: `${LB.rawatib}` },
       { label: 'الضحى، لكل ركعة', points: `${LB.duha}`, note: `حتى ${LB.duhaMax} ركعة` },
       {
@@ -125,17 +137,11 @@ export const LB_RULES: { title: string; rules: LbRule[] }[] = [
     title: 'الأذكار والأوراد',
     rules: [
       {
-        label: 'أذكار الصباح، وأذكار المساء',
-        points: `${LB.morning + LB.tahlil}`,
-        note: `لكلٍّ منهما · منها ${LB.tahlil} لـ«لا إله إلا الله وحده لا شريك له» مئة مرة · المختصرة ${LB.morning / 2}`,
-      },
-      { label: 'أذكار النوم', points: `${LB.sleep}` },
-      { label: 'التسبيح، لكل مئة', points: `${LB.tasbih}`, note: `حتى ${LB.tasbihMax * 100} تسبيحة في اليوم` },
-      {
-        label: 'الوِرد، لكل دقيقة من وقته',
+        label: 'الأذكار والأوراد، لكل دقيقة من وقتها',
         points: `${LB.wirdPerMinute}`,
-        note: 'عدده × طول نصّه · كل ما تؤديه منه بميزانه: المتأخر والتعويض والنافلة · بلا حد',
+        note: `عدد كل ذكر × طول نصّه، في كل الأذكار: الصباح ${recitedPts(setSeconds(morningAdhkar))} والمختصرة ${recitedPts(setSeconds(briefAdhkar(morningAdhkar, true)))} · المساء ${recitedPts(setSeconds(eveningAdhkar))} والمختصرة ${recitedPts(setSeconds(briefAdhkar(eveningAdhkar, true)))} · النوم ${recitedPts(setSeconds(sleepAdhkar))} · وكل ما تؤديه من الوِرد بميزانه: المتأخر والتعويض والنافلة · بلا حد`,
       },
+      { label: 'التسبيح، لكل مئة', points: `${LB.tasbih}`, note: `حتى ${LB.tasbihMax * 100} تسبيحة في اليوم` },
     ],
   },
   {
@@ -174,10 +180,8 @@ export type ScoreInput = Pick<
   targets: WirdInput[];
   /** Closed periods of the awrad (targetsStore.history): yesterday's daily wird is read from here. */
   periods?: Pick<TargetPeriodRecord, 'targetId' | 'endedAt' | 'goal' | 'done' | 'base' | 'extra' | 'rescued'>[];
-  /** Reps of a full morning / evening / sleep set — partial sets earn pro rata. Absent = any reading counts whole. */
-  setReps?: Partial<Record<'morning' | 'evening' | 'sleep', number>>;
-  /** Reps of the «مختصر» morning / evening set — finishing it earns half (owner 2026-11-18: ٥ each). */
-  briefReps?: Partial<Record<'morning' | 'evening', number>>;
+  /** Seconds per rep of the user's own sets and the «المزيد» library, by dhikr id (built-ins are known here). */
+  dhikrSeconds?: Record<string, number>;
 };
 
 export interface ScorePart {
@@ -193,7 +197,6 @@ export interface DayScore {
 
 const HEAVY: PrayerName[] = ['fajr', 'isha'];
 /** The ×100 «لا إله إلا الله وحده لا شريك له…» of each set (src/data/adhkar.ts ids). */
-const TAHLIL: Record<string, string> = { morning: 'morning-29', evening: 'evening-28' };
 const PERIOD_DAYS: Record<string, number> = { daily: 1, weekly: 7, monthly: 30 };
 const dk = (ts: number) => format(new Date(ts), 'yyyy-MM-dd');
 
@@ -201,8 +204,6 @@ export type WirdInput = Pick<Target, 'id' | 'title' | 'unit' | 'total' | 'curren
 
 /** Seconds one unit takes when its text isn't known (a page of Qur'an ≈ 2 minutes). */
 const UNIT_SECONDS: Record<TargetUnit, number> = { dhikr: 2, times: 2, duaa: 10, ayah: 10, page: 120, surah: 180, juz: 2400 };
-/** Arabic letters as recited (no harakat) — «ﷺ» is said in full. */
-const lettersOf = (x: string) => (x.replace(/ﷺ/g, ' صلى الله عليه وسلم ').match(/[ء-ي]/g) ?? []).length;
 const plain = (x: string) => x.replace(/[ً-ٰٟـ]/g, '');
 /**
  * A recited wird with no text of its own: the dhikr its name says.
@@ -225,8 +226,7 @@ function repSeconds(t: WirdInput): number | null {
   const title = plain(t.title ?? '');
   const named = NAMED.find(([re]) => re.test(title))?.[1] ?? (/الله/.test(title) ? title : '');
   const texts = t.note?.trim() ? [t.note] : items.length ? items : [named];
-  const letters = texts.reduce((n, x) => n + lettersOf(x), 0) / texts.length;
-  return letters ? letters / 10 : null;
+  return texts.reduce((n, x) => n + recitedSeconds(x), 0) / texts.length || null;
 }
 
 /**
@@ -261,6 +261,7 @@ export function scoreDay(s: ScoreInput, k: string): DayScore {
     if (p > 0) parts.push({ id, label, points: p });
   };
   const day = s.prayerLog[k];
+  const recited = (secs: number) => (secs / 60) * LB.wirdPerMinute;
 
   // ── الصلاة ──
   if (s.excused[k]) add('fard', 'الفروض (يوم عذر)', 5 * LB.fard);
@@ -273,7 +274,8 @@ export function scoreDay(s: ScoreInput, k: string): DayScore {
     male ? 'الجماعة في المسجد' : 'الصلاة على وقتها',
     PRAYERS_ORDER.reduce((n, p) => n + (bonus(p) ? (HEAVY.includes(p) ? LB.mosqueHeavy : LB.mosque) : 0), 0),
   );
-  add('after', 'أذكار بعد الصلاة', adhkarCountOf(day) * LB.after);
+  // From the prayer log (ticked there or read here), each prayer's set by its length.
+  add('after', 'أذكار بعد الصلاة', recited(PRAYERS_ORDER.reduce((n, p) => n + (day?.[p]?.adhkar ? AFTER_SECONDS[p] : 0), 0)));
   add('rawatib', 'السنن الرواتب', rawatibRakaatOf(day, k, s.gender === 'male') * LB.rawatib);
   add('duha', 'الضحى', Math.min(duhaRakaatOf(s.duha[k]), LB.duhaMax) * LB.duha);
 
@@ -289,48 +291,26 @@ export function scoreDay(s: ScoreInput, k: string): DayScore {
   if (s.dailyProgress[k]?.modules?.some((m) => m.moduleId === 'fasting' && m.completed)) add('fasting', 'الصيام', LB.fasting);
 
   // ── الأذكار والتسبيح والأوراد (activity log) ──
+  // A dhikr earns like a wird (owner 2026-12-02): every rep recited × its text's
+  // length — the full set, the brief one and «المزيد» alike, no fixed number.
+  // أذكار الصلاة are scored from the prayer log above, never twice.
   const reps = new Map<string, number>();
   const bump = (id: string, n: number) => reps.set(id, (reps.get(id) ?? 0) + n);
+  const said = new Map<string, number>(); // part → seconds recited
   for (const e of s.events) {
     if (e.dateKey !== k) continue;
-    if (e.domain === 'dhikr' && e.refId) {
-      bump(`dhikr:${e.refId}`, e.amount);
-      if (e.subId && e.subId === TAHLIL[e.refId]) bump(`tahlil:${e.refId}`, e.amount);
-    }
-    else if (e.domain === 'tasbih') bump('tasbih', e.amount);
+    if (e.domain === 'dhikr' && e.refId && !e.refId.startsWith('postPrayer')) {
+      const part = e.refId === 'morning' || e.refId === 'evening' || e.refId === 'sleep' ? e.refId : 'adhkar';
+      // An unknown id (a deleted set, «المزيد» not loaded yet): the logged text, cut at 42 letters.
+      const per = (e.subId ? (BUILTIN_SECONDS[e.subId] ?? s.dhikrSeconds?.[e.subId]) : undefined) ?? recitedSeconds(e.detail ?? '');
+      said.set(part, (said.get(part) ?? 0) + e.amount * per);
+    } else if (e.domain === 'tasbih') bump('tasbih', e.amount);
     else if (e.domain === 'awrad' && e.refId) bump(`awrad:${e.refId}`, e.amount);
   }
-  // By repetitions — the 100× tasbihat carry most of the morning/evening set
-  // (owner, 2026-11-15: that is fair, they are most of the effort).
-  // Always against the FULL set (owner 2026-11-18: «المختصرة تُحتسب ٨ كاملة والكاملة
-  // أقل إن تركت جزءاً منها») — the brief set earns its share of the reps.
-  const set = (id: 'morning' | 'evening' | 'sleep', label: string) => {
-    const n = reps.get(`dhikr:${id}`) ?? 0;
-    const full = s.setReps?.[id];
-    const brief = id === 'sleep' ? undefined : s.briefReps?.[id];
-    const half = LB[id] / 2;
-    const tahlil = id === 'sleep' ? 0 : LB.tahlil * Math.min(1, (reps.get(`tahlil:${id}`) ?? 0) / 100);
-    add(
-      id,
-      label,
-      tahlil +
-      (n <= 0
-        ? 0
-        : !full
-          ? LB[id]
-          : brief && brief < full
-            ? // the brief set → half (the same for morning and evening); on to the full set → all of it
-              n >= full
-              ? LB[id]
-              : n >= brief
-                ? half + (half * (n - brief)) / (full - brief)
-                : (half * n) / brief
-            : LB[id] * Math.min(1, n / full)),
-    );
-  };
-  set('morning', 'أذكار الصباح');
-  set('evening', 'أذكار المساء');
-  set('sleep', 'أذكار النوم');
+  add('morning', 'أذكار الصباح', recited(said.get('morning') ?? 0));
+  add('evening', 'أذكار المساء', recited(said.get('evening') ?? 0));
+  add('sleep', 'أذكار النوم', recited(said.get('sleep') ?? 0));
+  add('adhkar', 'أذكار أخرى', recited(said.get('adhkar') ?? 0));
 
   // A DAILY wird is read from its own record — the counter, «أتممته», manual
   // entry and another device all land there. Weekly/monthly ones have no

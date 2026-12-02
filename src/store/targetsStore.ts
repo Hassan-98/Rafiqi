@@ -1,5 +1,6 @@
 import { create } from 'zustand';
 import { RESCUE_WINDOW } from '@/services/streakRescueMath';
+import { mergePeriods } from '@/services/syncMerge';
 import { persist } from 'zustand/middleware';
 import { notificationService } from '@/services/NotificationService';
 import { toArabicDigits } from '@/utils/arabicFormat';
@@ -270,6 +271,23 @@ function rolloverTarget(t: Target, sink?: TargetPeriodRecord[]): Target {
   };
 }
 
+/**
+ * A break opened for a period the history shows COMPLETED: a stale device closed
+ * a day it never saw done, and the real record arrived with the sync (owner
+ * 2026-12-02). Give the chain back and drop the offer and the phantom carried debt.
+ * ponytail: only an offer not yet taken (no surcharge) and opened at the last close (step 1).
+ */
+export function healPhantomBreak(t: Target, history: TargetPeriodRecord[]): Target {
+  const r = liveRescue(t);
+  if (!r || r.surcharge || r.step !== 1 || t.recurrence !== 'daily') return t;
+  const last = history.find((h) => h.targetId === t.id && h.endedAt < t.deadline); // newest first
+  if (!last?.completed) return t;
+  const total = t.baseTotal ?? t.total;
+  const pooled = t.current + (t.extra ?? 0);
+  const current = Math.min(total, pooled);
+  return { ...t, streak: Math.max(t.streak ?? 0, r.lost + 1), rescue: undefined, total, current, extra: pooled - current };
+}
+
 /** The raised goal was just met → the lost chain joins the current one. */
 function settleRescue(t: Target): Target {
   const r = t.rescue;
@@ -440,7 +458,9 @@ export const useTargetsStore = create<TargetsState>()(
           });
           return {
             targets,
-            history: sink.length ? [...sink, ...s.history].slice(0, MAX_HISTORY) : s.history,
+            // One record per period: a period adopted from the other device and
+            // closed here again replaces the stale copy instead of sitting beside it.
+            history: sink.length ? mergePeriods(sink, s.history).slice(0, MAX_HISTORY) : s.history,
           };
         });
         if (changed) rearmSoon(changed.id);
@@ -638,6 +658,15 @@ export const useTargetsStore = create<TargetsState>()(
       migrate: (persisted) => {
         const st = (persisted ?? {}) as Partial<Pick<TargetsState, 'targets' | 'history'>>;
         return { ...st, ...repairDstPhantoms(st.targets ?? [], st.history ?? []) } as never;
+      },
+      // Every load (launch and each sync adoption), no version bump — a bump makes
+      // sync take one device's copy wholesale: one record per period, and a break
+      // the history disproves healed.
+      merge: (persisted, current) => {
+        const st = (persisted ?? {}) as Partial<Pick<TargetsState, 'targets' | 'history'>>;
+        const history = mergePeriods(st.history ?? []);
+        const targets = (st.targets ?? current.targets).map((t) => healPhantomBreak(t, history));
+        return { ...current, ...st, targets, history };
       },
     },
   ),

@@ -109,11 +109,24 @@ function pickKnownShape(l: Dict, r: Dict): Dict | undefined {
     return r.totalLifetimeCount > l.totalLifetimeCount ? r : l;
   }
   // Target (ورد) — a completed copy beats an in-progress one; otherwise the
-  // side with more progress wins.
+  // side with more progress (the period's count + its نافلة) wins.
   if (typeof l.current === 'number' && typeof l.total === 'number' && 'createdAt' in l && typeof r.current === 'number') {
     if (l.completedAt && !r.completedAt) return l;
     if (r.completedAt && !l.completedAt) return r;
-    return r.current > l.current ? r : l;
+    const work = (x: Dict) => Number(x.current) + Number(x.extra ?? 0);
+    const sl = Number(l.streak ?? 0);
+    const sr = Number(r.streak ?? 0);
+    // The same open period, different chains: a stale device closed a day it
+    // never saw done (streak 0, a rescue offer, phantom carried debt — owner
+    // 2026-12-02, the desktop). The longer chain saw it right; keep its frame
+    // and the most progress either side holds for today.
+    if (l.deadline === r.deadline && sl !== sr) {
+      const frame = sr > sl ? r : l;
+      const pooled = Math.max(work(l), work(r));
+      const current = Math.min(Number(frame.total), pooled);
+      return { ...frame, current, extra: pooled - current };
+    }
+    return work(r) > work(l) ? r : l;
   }
   // Khatma (quranStore.khatmas) — whole record, never field-mixed (a MAX of
   // startPage and read from two copies is a position neither device had).
@@ -127,7 +140,37 @@ function pickKnownShape(l: Dict, r: Dict): Dict | undefined {
   return undefined;
 }
 
+interface Period {
+  targetId: string;
+  endedAt: number;
+  done?: number;
+  extra?: number;
+  rescued?: number;
+  completed?: boolean;
+}
+const isPeriod = (x: unknown): x is Period =>
+  isPlainObject(x) && typeof x.targetId === 'string' && typeof x.endedAt === 'number';
+const periodWork = (p: Period) => (p.done ?? 0) + (p.extra ?? 0) + (p.rescued ?? 0);
+
+/**
+ * Closed wird periods (targetsStore.history): ONE per target and period, newest
+ * first. A stale device closes a day it never saw done (done 0); united by value
+ * that record sat beside the real one and shadowed it — yesterday's awrad and
+ * their nafila vanished (owner 2026-12-02). More worship wins.
+ */
+export function mergePeriods<T extends Period>(...lists: T[][]): T[] {
+  const by = new Map<string, T>();
+  for (const p of lists.flat()) {
+    const k = `${p.targetId}|${p.endedAt}`;
+    const prev = by.get(k);
+    by.set(k, prev ? { ...(periodWork(p) > periodWork(prev) ? p : prev), completed: !!(p.completed || prev.completed) } : p);
+  }
+  return [...by.values()].sort((a, b) => b.endedAt - a.endedAt);
+}
+
 function mergeArrays(l: unknown[], r: unknown[], history: boolean): unknown[] {
+  if (l.length > 0 && r.length > 0 && l.every(isPeriod) && r.every(isPeriod)) return mergePeriods(l, r);
+
   const allObjectsWithId = (arr: unknown[]) =>
     arr.every((x) => isPlainObject(x) && (typeof x.id === 'string' || typeof x.id === 'number'));
 

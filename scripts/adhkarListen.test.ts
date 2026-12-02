@@ -146,13 +146,15 @@ console.log('feminine wording');
 }
 
 {
-  // Time left counts every repetition, not just words: «سبحان الله وبحمده» ×100 was «دقيقتين».
+  // Time left counts every repetition at the app's one pace (= its points): «سبحان الله وبحمده»
+  // ×100 ≈ 3 min (owner 2026-12-02 — the old per-word pace said 5).
   const tasbih = morningAdhkar.filter((d) => d.id === 'morning-30');
   const m = remainingMinutes(tasbih, {}, {});
-  check('سبحان الله وبحمده ×100 ≈ 5 min', m === 5, `got ${m}`);
-  check('half-way ×100 halves the time', remainingMinutes(tasbih, { 'morning-30': 50 }, {}) === 3);
+  check('سبحان الله وبحمده ×100 ≈ 3 min', m === 3, `got ${m}`);
+  check('half-way ×100 halves the time', remainingMinutes(tasbih, { 'morning-30': 50 }, {}) === 1);
   check('done / skipped → 0', remainingMinutes(tasbih, { 'morning-30': 100 }, {}) === 0 && remainingMinutes(tasbih, {}, { 'morning-30': true }) === 0);
-  check('punctuation «،» is not a word', remainingMinutes([{ ...tasbih[0], arabic: 'سُبْحَانَ اللَّهِ ، وَبِحَمْدِهِ' }], {}, {}) === 5);
+  check('punctuation «،» is not a letter', remainingMinutes([{ ...tasbih[0], arabic: 'سُبْحَانَ اللَّهِ ، وَبِحَمْدِهِ' }], {}, {}) === 3);
+  check('the full morning set ≈ 24 min (was 38)', remainingMinutes(morningAdhkar, {}, {}) === 24);
 }
 
 if (failures) {

@@ -7,7 +7,7 @@ import {
 import type { LucideIcon } from 'lucide-react';
 import { dhikrApiService } from '@/services/DhikrApiService';
 import { prayerTimeService } from '@/services/PrayerTimeService';
-import { briefAdhkar, sleepAdhkar } from '@/data/adhkar';
+import { briefAdhkar, recitedSeconds, sleepAdhkar } from '@/data/adhkar';
 import type { LibraryCategory } from '@/data/adhkarLibrary';
 import { useCustomAzkarStore } from '@/store/customAzkarStore';
 import { useSettingsStore } from '@/store/settingsStore';
@@ -42,20 +42,7 @@ export function isItemDone(
   return (counts[item.id] ?? 0) >= item.count || !!skipped[item.id];
 }
 
-/**
- * Seconds one repetition takes: a tap/breath plus a calm reading pace. The
- * per-word rate sits between a quick reader and the bundled Hisn al-Muslim
- * clips (≈0.6 s/word); the per-repetition cost is set so «سبحان الله وبحمده»
- * ×100 reads ≈5 min — the owner's real-world figure (2026-10; a flat
- * words-per-minute rate said 2, the clips' pace 6).
- */
-const SECONDS_PER_REP = 1.65;
-const SECONDS_PER_WORD = 0.45;
-
-/** Words in a dhikr — punctuation-only tokens («،») don't count. */
-const wordCount = (arabic: string) => arabic.split(/\s+/).filter((t) => /[ء-ي]/.test(t)).length;
-
-/** Minutes left to finish the set at a calm recitation pace (0 when done). */
+/** Minutes left to finish the set at the app's one recitation pace (0 when done) — also its points in «الترتيب». */
 export function remainingMinutes(
   items: DhikrItem[],
   counts: Record<string, number>,
@@ -65,7 +52,7 @@ export function remainingMinutes(
   for (const it of items) {
     if (isItemDone(it, counts, skipped)) continue;
     const reps = Math.max(0, it.count - (counts[it.id] ?? 0));
-    seconds += reps * (SECONDS_PER_REP + SECONDS_PER_WORD * wordCount(it.arabic));
+    seconds += reps * recitedSeconds(it.arabic);
   }
   return seconds === 0 ? 0 : Math.max(1, Math.round(seconds / 60));
 }
