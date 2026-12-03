@@ -4,8 +4,14 @@ import { computeStreakFromActiveDates } from '@/services/statsService';
 /** Days a broken streak stays recoverable (see services/streakRescue). */
 export const RESCUE_WINDOW = 7;
 
-/** Today's amount needed after `step` missed days: +50% per day. */
-export const rescueMultiplier = (step: number) => 1 + step / 2;
+/** What each missed day adds to the rescue, of the usual amount (owner 2026-12-03: was ½). */
+export const RESCUE_RATE = 0.25;
+
+/** Today's amount needed after `step` missed days. */
+export const rescueMultiplier = (step: number) => 1 + step * RESCUE_RATE;
+
+/** What a wird's rescue adds to its goal after `step` missed days. */
+export const rescueSurcharge = (base: number, step: number) => Math.ceil(base * step * RESCUE_RATE);
 
 const shift = (key: string, days: number) => format(addDays(parseISO(key), days), 'yyyy-MM-dd');
 

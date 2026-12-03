@@ -19,13 +19,18 @@ import {
   liveCrowns,
   lostSince,
   momentKey,
-  winnerOf,
+  pastWinners,
+  periodsToRead,
+  vaultOf,
+  wonOf,
   type CrownKeys,
+  type CrownLog,
   type CrownPeriod,
   type Crowns,
-  type Person,
+  type Vault,
 } from '@/services/crowns';
 import { toast } from '@/store/toastStore';
+import { toArabicDigits } from '@/utils/arabicFormat';
 import { useNotificationStore } from '@/store/notificationStore';
 import { registerCompanionSource } from '@/services/attention/registry';
 import { raceMoments } from '@/services/raceMoments';
@@ -64,8 +69,9 @@ interface LbState {
   honors: Record<string, 1 | 3 | 10>;
   /** «التيجان»: who leads today / the week / the month right now (crowns.ts). */
   crowns: Crowns;
-  /** Past winners for the streaks, fetched once a day per identity. Persisted. */
-  crownHist: { at: string; days: (Person | null)[]; weeks: (Person | null)[] } | null;
+  /** Every finished period's #1 since the board opened — the streaks and «خزانة تيجانك».
+   *  Per identity; what still settles is re-read once a day (crowns.ts). Persisted. */
+  crownLog: { uid: string; at: string; won: CrownLog } | null;
   /** Crown moments already shown: `day|2026-11-18` (celebrated), `lost|day|…` (noted). Persisted. */
   crownMoments: string[];
   /** The points of #1 and #2 per period at the last check — the gaps in «لحظات الترتيب». */
@@ -74,11 +80,11 @@ interface LbState {
 
 export const useLeaderboardStore = create<LbState>()(
   persist(
-    (): LbState => ({ status: 'idle', mine: {}, top: [], checkedAt: 0, honors: {}, crowns: {}, crownHist: null, crownMoments: [], heads: {} }),
+    (): LbState => ({ status: 'idle', mine: {}, top: [], checkedAt: 0, honors: {}, crowns: {}, crownLog: null, crownMoments: [], heads: {} }),
     {
       name: 'myzikr:leaderboard',
       storage: safeStorage,
-      partialize: ({ honors, crownHist, crownMoments }) => ({ honors, crownHist, crownMoments }),
+      partialize: ({ honors, crownLog, crownMoments }) => ({ honors, crownLog, crownMoments }),
     },
   ),
 );
@@ -324,22 +330,26 @@ export async function refreshMine(force = false): Promise<void> {
   const yKey = periodRange('yesterday')[0];
 
   const keys = crownKeys();
-  const hist = await crownHistory(keys.day);
+  const read = await readCrownLog(keys.day);
+  // Yesterday as just read: its last uploads may have landed since the log's morning read.
+  const log = read && { ...read, won: { ...read.won, [momentKey('day', yKey)]: wonOf(yesterday) } };
+  const won = log?.won ?? {};
   const crowns: Crowns = {};
-  const put = (p: CrownPeriod, rows: LbRow[], past: (Person | null)[]) => {
-    const c = crownOf(rows, keys[p], past);
+  for (const [p, rows] of [['day', today], ['week', week], ['month', month]] as [CrownPeriod, LbRow[]][]) {
+    const c = crownOf(rows, keys[p], pastWinners(won, p, keys[p]));
     if (c) crowns[p] = c;
-  };
-  put('day', today, [winnerOf(yesterday), ...(hist?.days ?? [])]);
-  put('week', week, hist?.weeks ?? []);
-  put('month', month, []);
+  }
 
-  // A crown I held this period and lost just now: one gentle note per period.
+  // A crown I held this period and lost just now: one gentle note per period — and what stays won.
   const s = useLeaderboardStore.getState();
   const lost = lostSince(liveCrowns(s.crowns, keys), crowns, keys).filter((p) => !s.crownMoments.includes(`lost|${momentKey(p, keys[p])}`));
   if (lost.length) {
     const where = lost.length === 3 ? 'في اليوم والأسبوع والشهر' : lost.map((p) => CROWN_WHERE[p]).join(' و');
-    toast.info(`تقدّم غيرك ${where}`, 'ما زال في الوقت متّسع، والسباق إلى الخير لا ينتهي');
+    const kept = vaultOf(won).wins.length;
+    toast.info(
+      `تقدّم غيرك ${where}`,
+      kept ? `وفي خزانتك ${crownsAr(kept)} لا تزول، والسباق إلى الخير لا ينتهي` : 'ما زال في الوقت متّسع، والسباق إلى الخير لا ينتهي',
+    );
   }
 
   useLeaderboardStore.setState((s2) => ({
@@ -347,7 +357,7 @@ export async function refreshMine(force = false): Promise<void> {
     heads,
     top,
     crowns,
-    crownHist: hist ?? s2.crownHist,
+    crownLog: log ?? s2.crownLog,
     crownMoments: lost.length ? [...s2.crownMoments, ...lost.map((p) => `lost|${momentKey(p, keys[p])}`)].slice(-40) : s2.crownMoments,
     honors: tier && s2.honors[yKey] !== tier ? { ...s2.honors, [yKey]: tier } : s2.honors,
   }));
@@ -360,27 +370,39 @@ export function crownKeys(now = new Date()): CrownKeys {
   return { day: periodRange('today', now)[0], week: periodRange('week', now)[0], month: periodRange('month', now)[0] };
 }
 
+const crownsAr = (n: number) => (n === 1 ? 'تاجاً' : n === 2 ? 'تاجين' : `${toArabicDigits(n)} ${n <= 10 ? 'تيجان' : 'تاجاً'}`);
+
 /**
- * The winners of the six days before yesterday and the three weeks before this
- * one, for the streaks — fetched once a day per identity (they barely move),
- * kept across launches. ponytail: a streak longer than the window shows as ×٨ / ×٤.
+ * The crown log for today: every finished period since the board opened is read
+ * once, and those still settling (crowns.SETTLE_DAYS) again once a day. The log
+ * is per identity — a new one (Google sign-in) starts it afresh.
+ * ponytail: one RPC per period, in batches; a server-side winners query if the backlog grows long.
  */
-async function crownHistory(day: string): Promise<LbState['crownHist']> {
+async function readCrownLog(today: string): Promise<LbState['crownLog']> {
   const id = await who();
   if (!id) return null;
-  const at = `${day}|${id.uid}`;
-  const had = useLeaderboardStore.getState().crownHist;
-  if (had?.at === at) return had;
-  const now = parseISO(day);
-  const ws = parseISO(periodRange('week', now)[0]);
-  const ranges: [string, string][] = [
-    ...[2, 3, 4, 5, 6, 7].map((n): [string, string] => [dk(subDays(now, n)), dk(subDays(now, n))]),
-    ...[1, 2, 3].map((n): [string, string] => [dk(subDays(ws, 7 * n)), dk(subDays(ws, 7 * n - 6))]),
-  ];
-  const boards = await Promise.all(ranges.map(([from, to]) => fetchRange(from, to, 2)));
-  if (boards.some((b) => b === null)) return null;
-  const w = boards.map((b) => winnerOf(b!));
-  return { at, days: w.slice(0, 6), weeks: w.slice(6) };
+  const had = useLeaderboardStore.getState().crownLog;
+  const log = had?.uid === id.uid ? had : { uid: id.uid, at: '', won: {} };
+  const todo = periodsToRead(log.won, today, log.at === today);
+  if (!todo.length) return log.at === today ? log : { ...log, at: today };
+  const won = { ...log.won };
+  let complete = true;
+  for (let i = 0; i < todo.length && complete; i += 8) {
+    const batch = todo.slice(i, i + 8);
+    const boards = await Promise.all(batch.map((c) => fetchRange(c.key, c.to, 2)));
+    batch.forEach((c, j) => {
+      if (boards[j]) won[momentKey(c.period, c.key)] = wonOf(boards[j]!);
+      else complete = false;
+    });
+  }
+  return { uid: id.uid, at: complete ? today : log.at, won };
+}
+
+/** «خزانة تيجانك»: the crowns of finished periods I won (none while out of the board). */
+export function useCrownVault(): Vault | null {
+  const log = useLeaderboardStore((s) => s.crownLog);
+  const join = useSettingsStore((s) => s.leaderboardJoin);
+  return useMemo(() => (join && log ? vaultOf(log.won) : null), [log, join]);
 }
 
 /** The crowns of the running periods (none while out of the board). */

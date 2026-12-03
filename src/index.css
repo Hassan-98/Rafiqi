@@ -2580,10 +2580,17 @@ html[data-quran-reader] .audio-dock {
 :root {
   --crown-gem-emerald: #13a37c;
   --crown-gem-ruby: #c43a55;
+  /* The month's sultan crown: a velvet cap under its arches, pearls along them. */
+  --crown-velvet: #a3243f;
+  --crown-velvet-deep: #4c0d1d;
+  --crown-pearl: #f6efdf;
 }
 html.dark {
   --crown-gem-emerald: #2fc596;
   --crown-gem-ruby: #e0566f;
+  --crown-velvet: #b92e4d;
+  --crown-velvet-deep: #5a1224;
+  --crown-pearl: #fbf5e8;
 }
 @keyframes crown-sheen {
   0%,

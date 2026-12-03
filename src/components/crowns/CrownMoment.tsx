@@ -6,7 +6,7 @@ import { Button } from '@/components/ui/Button';
 import { Sparkle } from '@/components/ui/Sparkle';
 import { useCloseOnBack } from '@/lib/overlayBack';
 import { CrownEmblem } from '@/components/crowns/CrownEmblem';
-import { crownTitle, emblemOf, momentKey, newlyWon, streakText, type CrownPeriod } from '@/services/crowns';
+import { crownTitle, emblemOf, momentKey, newlyWon, streakText, topPeriod, type CrownPeriod } from '@/services/crowns';
 import { crownKeys, useCrowns, useLeaderboardStore } from '@/services/leaderboard';
 import { useBadgeCelebrationStore } from '@/services/BadgeEngine';
 import { useSettingsStore } from '@/store/settingsStore';
@@ -15,6 +15,8 @@ import { toArabicDigits as ar } from '@/utils/arabicFormat';
 const TAB: Record<CrownPeriod, string> = { day: 'today', week: 'week', month: 'month' };
 const IN: Record<CrownPeriod, string> = { day: 'اليوم', week: 'هذا الأسبوع', month: 'هذا الشهر' };
 const WORD: Record<CrownPeriod, string> = { day: 'اليوم', week: 'الأسبوع', month: 'الشهر' };
+/** Each crown fills the 176 px stage: the day's is the smallest drawing, the month's rays the widest. */
+const MOMENT_SIZE: Record<CrownPeriod, number> = { day: 150, week: 112, month: 96 };
 
 /**
  * «توّجت بتاج الأسبوع» — once per (period, period key), the first time I take a
@@ -105,7 +107,7 @@ export function CrownMoment() {
               <span aria-hidden className="absolute inset-6 rounded-full bg-gold/25 blur-2xl badge-glow" />
               <span aria-hidden className="crown-ring opacity-0 absolute inset-8 rounded-full ring-2 ring-gold-light/70" />
               <span className="crown-descend relative">
-                <CrownEmblem emblem={emblem} size={emblem.full ? 84 : emblem.periods.some((p) => p !== 'day') ? 100 : 118} />
+                <CrownEmblem emblem={emblem} size={emblem.full ? 84 : MOMENT_SIZE[topPeriod(emblem.periods)]} />
               </span>
               <Sparkle show={burst} count={14} size={5} color="var(--color-gold-light)" />
             </div>
@@ -119,7 +121,7 @@ export function CrownMoment() {
               </p>
             ) : null}
             <p className="relative mt-2 text-[13.5px] leading-relaxed text-text-on-dark/80 text-pretty">
-              تتقدّم {IN[leadPeriod]} بين {ar(lead.total)} {lead.total <= 10 ? 'مشاركين' : 'مشاركاً'}، ويبقى التاج لك ما دمت في المقدمة.
+              تتقدّم {IN[leadPeriod]} بين {ar(lead.total)} {lead.total <= 10 ? 'مشاركين' : 'مشاركاً'}، فإن بقيت في المقدمة حتى ينتهي {WORD[leadPeriod]} حُفظ تاجه في خزانتك.
             </p>
             {emblem.streak || emblem.dominant ? (
               <p className="relative mt-3 flex flex-wrap justify-center gap-1.5 text-[11.5px] font-bold">

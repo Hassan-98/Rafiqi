@@ -1,5 +1,5 @@
 import { create } from 'zustand';
-import { RESCUE_WINDOW } from '@/services/streakRescueMath';
+import { RESCUE_WINDOW, rescueSurcharge } from '@/services/streakRescueMath';
 import { mergePeriods } from '@/services/syncMerge';
 import { persist } from 'zustand/middleware';
 import { notificationService } from '@/services/NotificationService';
@@ -67,7 +67,7 @@ export interface Target {
    *  debt doesn't compound: each period `total = baseTotal + unfinished`. */
   baseTotal?: number;
   /** «استعادة السلسلة» — set when a daily wird's streak breaks: today's goal
-   *  +50% per missed day (for up to a week) restores it. See acceptRescue. */
+   *  +25% per missed day (for up to a week) restores it. See acceptRescue. */
   rescue?: TargetRescue;
 
   // ── Quran scope (optional, for ayah/surah/page/juz units) ──
@@ -83,7 +83,7 @@ export interface Target {
 export interface TargetRescue {
   /** The streak that was lost. */
   lost: number;
-  /** Days since the break (1 = the day after): the offer is base × (1 + step/2). */
+  /** Days since the break (1 = the day after): the offer is base × rescueMultiplier(step). */
   step: number;
   /** Added to `total` once accepted for the current period — not نافلة. */
   surcharge?: number;
@@ -288,6 +288,55 @@ export function healPhantomBreak(t: Target, history: TargetPeriodRecord[]): Targ
   return { ...t, streak: Math.max(t.streak ?? 0, r.lost + 1), rescue: undefined, total, current, extra: pooled - current };
 }
 
+/** How many closed days of a daily wird can still be logged — the rescue's
+ *  window, inside which `rescue.lost` still knows the chain before a gap. */
+export const BACKFILL_DAYS = RESCUE_WINDOW;
+
+/**
+ * Reps done on a CLOSED day of a daily wird but never counted (owner 2026-12-03:
+ * users forget to log until the day is gone). That day's record takes them
+ * (beyond its goal = نافلة) and pays off the carried debt it left. If the day
+ * now completes and every day since was done, the chain reconnects and the
+ * offer its break opened is withdrawn, surcharge and all.
+ * ponytail: a later break that still stands keeps the chain and its offer as they are.
+ */
+export function backfillDay(
+  t: Target,
+  history: TargetPeriodRecord[],
+  endedAt: number,
+  add: number,
+): { target: Target; record: TargetPeriodRecord } | null {
+  const mine = history.filter((h) => h.targetId === t.id).sort((a, b) => b.endedAt - a.endedAt);
+  const k = mine.findIndex((h) => h.endedAt === endedAt);
+  const h = mine[k];
+  if (!h || k >= BACKFILL_DAYS || !(add > 0) || t.recurrence !== 'daily') return null;
+  const sum = h.done + add;
+  const done = Math.min(h.goal, sum);
+  const record = { ...h, done, extra: h.extra + sum - done, completed: h.completed || done >= h.goal };
+  let { total, streak = 0, rescue } = t;
+  if (t.carryOver) total -= Math.min(done - h.done, carriedOf(t));
+  if (!h.completed && record.completed && mine.slice(0, k).every((x) => x.completed)) {
+    // The offer opened when this day closed has stepped once per day since.
+    const own = rescue?.step === k + 1 ? rescue : undefined;
+    let before = 0;
+    for (const x of mine.slice(k + 1)) {
+      if (!x.completed) break;
+      before += 1;
+    }
+    if (own?.restored) streak += 1;
+    else {
+      streak += (own ? own.lost : before) + 1;
+      if (own) {
+        total -= own.surcharge ?? 0;
+        rescue = undefined;
+      }
+    }
+  }
+  const pooled = t.current + (t.extra ?? 0);
+  const current = Math.min(total, pooled);
+  return { target: settleRescue({ ...t, total, streak, rescue, current, extra: pooled - current }), record };
+}
+
 /** The raised goal was just met → the lost chain joins the current one. */
 function settleRescue(t: Target): Target {
   const r = t.rescue;
@@ -432,9 +481,11 @@ interface TargetsState {
    *  Pass 0 to clear it entirely and return the goal to its per-period base. */
   setCarry: (id: string, carried: number) => void;
   complete: (id: string) => void;
-  /** Take the streak-rescue offer: raise today's goal by base × step/2 (any
+  /** Take the streak-rescue offer: raise today's goal by rescueSurcharge (any
    *  نافلة already logged today folds into the raised goal). */
   acceptRescue: (id: string) => void;
+  /** Add reps to a closed day of a daily wird (see backfillDay). */
+  logPastDay: (id: string, endedAt: number, add: number) => void;
   /** Re-arm every active target's reminders (call on app launch). */
   rescheduleAll: () => void;
 }
@@ -628,11 +679,21 @@ export const useTargetsStore = create<TargetsState>()(
             const t = withFreshPeriod(raw, sink);
             const r = liveRescue(t);
             if (!r || r.surcharge) return t;
-            const surcharge = Math.ceil(((t.baseTotal ?? t.total) * r.step) / 2);
+            const surcharge = rescueSurcharge(t.baseTotal ?? t.total, r.step);
             const total = t.total + surcharge;
             const pooled = t.current + (t.extra ?? 0);
             const current = Math.min(total, pooled);
             return settleRescue({ ...t, total, current, extra: pooled - current, rescue: { ...r, surcharge } });
+          }),
+
+        // No activity event: the log is WHEN you count, and nobody counted at that hour.
+        logPastDay: (id, endedAt, add) =>
+          mutate(id, (raw, sink) => {
+            const t = withFreshPeriod(raw, sink);
+            const out = backfillDay(t, [...sink, ...get().history], endedAt, add);
+            if (!out) return t;
+            sink.push(out.record);
+            return out.target;
           }),
 
         rescheduleAll: () => {

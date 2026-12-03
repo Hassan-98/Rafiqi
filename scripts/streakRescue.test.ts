@@ -21,13 +21,13 @@ assert.equal(computeStreakFromActiveDates(chain, now, bridged).current, 6);
 assert.equal(computeStreakFromActiveDates([...chain, '2026-10-29'], now, bridged).current, 7);
 assert.equal(computeStreakFromActiveDates([...chain, '2026-10-29'], now, bridged).longest, 7);
 
-// Three missed days → step 3 (250%), lost chain of 6.
+// Three missed days → step 3 (175%), lost chain of 6.
 const br = findBreak(new Set(chain), new Set(), '2026-10-29');
 assert.ok(br);
 assert.deepEqual(br.missed, ['2026-10-26', '2026-10-27', '2026-10-28']);
 assert.equal(br.lost, 6);
-assert.equal(rescueMultiplier(br.missed.length), 2.5);
-assert.equal(rescueMultiplier(1), 1.5);
+assert.equal(rescueMultiplier(br.missed.length), 1.75);
+assert.equal(rescueMultiplier(1), 1.25);
 
 // Nothing missed, already bridged, a one-day chain, or past the week → no offer.
 assert.equal(findBreak(new Set([...chain, '2026-10-28']), new Set(), '2026-10-29'), null);

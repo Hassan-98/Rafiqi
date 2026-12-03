@@ -14,6 +14,7 @@ import { Duel, MeBar, Podium, Rows } from '@/components/leaderboard/Contenders';
 import { GaugeLegend, GhostBars, GhostLines, RaceGauge, VERDICT_ICON, WeekStrip } from '@/components/leaderboard/RaceViz';
 import { PersonCrown } from '@/components/crowns/CrownEmblem';
 import { CrownMoment } from '@/components/crowns/CrownMoment';
+import { CrownVault } from '@/components/crowns/CrownVault';
 import { useAuthStore } from '@/store/authStore';
 import { useSettingsStore } from '@/store/settingsStore';
 import { isSupabaseConfigured } from '@/services/supabaseClient';
@@ -144,6 +145,8 @@ export function LeaderboardPage() {
 
         {/* «المتنافسون» above «سباقك مع نفسك» (owner 2026-11-20). */}
         <Board rows={rows} loading={loading} status={status} pastIn={past ? `هذا ${unitOf(tab)}` : null} onRetry={() => setNonce((n) => n + 1)} />
+
+        {join ? <CrownVault focus={params.get('see') === 'crowns'} /> : null}
 
         <SelfRace tab={tab} past={past} anchor={anchor} race={race} totals={totals} />
 

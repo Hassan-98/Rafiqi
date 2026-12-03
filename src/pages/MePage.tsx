@@ -9,6 +9,7 @@ import type { LucideIcon } from 'lucide-react';
 import { StandingChip } from '@/components/leaderboard/LeaderboardCards';
 import { GhostBars, VERDICT_ICON } from '@/components/leaderboard/RaceViz';
 import { CrownMark, useMyEmblem } from '@/components/crowns/CrownEmblem';
+import { CrownTally } from '@/components/crowns/CrownVault';
 import { BadgeEmblem } from '@/components/badges/BadgeEmblem';
 import { BadgesShowcase } from '@/components/badges/BadgesShowcase';
 import { Mosque } from '@/components/icons/Mosque';
@@ -178,6 +179,13 @@ function ProfileHeader() {
             <StandingChip onAccent named />
           </span>
         </div>
+        <button
+          type="button"
+          onClick={() => navigate('/leaderboard?see=crowns')}
+          className="empty:hidden mt-2 min-h-8 rounded-full px-3 hover:bg-on-accent/10 transition-colors"
+        >
+          <CrownTally onAccent />
+        </button>
       </div>
     </header>
   );

@@ -2,7 +2,7 @@ import { useNavigate } from 'react-router';
 import { Flame } from 'lucide-react';
 import { Button } from '@/components/ui/Button';
 import { Medallion, SectionTitle } from '@/components/ui/Ornament';
-import { useRescueOffers, rescueMultiplier, type RescueOffer } from '@/services/streakRescue';
+import { useRescueOffers, rescueMultiplier, RESCUE_RATE, type RescueOffer } from '@/services/streakRescue';
 import { days, nights } from '@/services/insightsEngine';
 import { useStreakRescueStore } from '@/store/streakRescueStore';
 import { useTargetsStore, RESCUE_WINDOW } from '@/store/targetsStore';
@@ -10,7 +10,7 @@ import { formatNumberAr, toArabicDigits } from '@/services/statsService';
 
 /**
  * «استعد سلسلتك» — one card per broken streak (أذكار، قيام، أوراد) still inside
- * its week: do today's amount +50% per missed day and the chain comes back.
+ * its week: do today's amount +25% per missed day and the chain comes back.
  */
 export function StreakRescueCard() {
   const offers = useRescueOffers();
@@ -64,7 +64,7 @@ export function OfferCard({ offer: o }: { offer: RescueOffer }) {
 
       <p className="text-[10.5px] text-text-muted">
         {daysLeft > 1
-          ? `يرتفع العرض ٥٠٪ عن كل يوم تؤجّله، وينتهي بعد ${days(daysLeft - 1)}`
+          ? `يرتفع العرض ${toArabicDigits(RESCUE_RATE * 100)}٪ عن كل يوم تؤجّله، وينتهي بعد ${days(daysLeft - 1)}`
           : 'آخر يوم للعرض'}
       </p>
 

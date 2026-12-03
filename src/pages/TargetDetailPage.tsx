@@ -1,7 +1,8 @@
 import { useCallback, useMemo, useState, type ReactNode } from 'react';
 import { useNavigate, useParams, Navigate } from 'react-router';
 import { motion } from '@/lib/motion';
-import { Plus, Minus, Check, Trash2, Clock, BookOpen, Flame, Pencil, Layers, Hand, ChevronDown, Eye, EyeOff } from 'lucide-react';
+import { Plus, Minus, Check, Trash2, Clock, BookOpen, Flame, Pencil, Layers, Hand, ChevronDown, Eye, EyeOff, History } from 'lucide-react';
+import { differenceInCalendarDays } from 'date-fns';
 import { TopAppBar } from '@/components/layout/TopAppBar';
 import { Card } from '@/components/ui/Card';
 import { Button } from '@/components/ui/Button';
@@ -22,6 +23,7 @@ import {
   TARGET_RECURRENCE_LABEL,
   QURAN_UNITS,
   RECITE_UNITS,
+  BACKFILL_DAYS,
   carriedOf,
 } from '@/store/targetsStore';
 import { surahs } from '@/data/surahs';
@@ -290,6 +292,7 @@ export function TargetDetailPage() {
               ) : null}
             </>
           ) : null}
+          {target.recurrence === 'daily' ? <PastDayLogger targetId={target.id} unitLabel={unitLabel} /> : null}
         </Card>
 
         <WirdHistory targetId={target.id} current={target.current + extra} streak={target.streak ?? 0} />
@@ -498,6 +501,95 @@ function QuickBtn({ label, ariaLabel, onClick, muted = false }: { label: ReactNo
 }
 
 const periodFmt = new Intl.DateTimeFormat('ar-EG', { weekday: 'short', day: 'numeric', month: 'short' });
+
+function dayLabel(endedAt: number): string {
+  const ago = differenceInCalendarDays(new Date(), endedAt);
+  return ago === 1 ? 'أمس' : ago === 2 ? 'أول أمس' : periodFmt.format(endedAt);
+}
+
+/** «سجّل وِرد يوم فائت»: reps done on one of the last closed days but never counted. */
+function PastDayLogger({ targetId, unitLabel }: { targetId: string; unitLabel: string }) {
+  const history = useTargetsStore((s) => s.history);
+  const logPastDay = useTargetsStore((s) => s.logPastDay);
+  const [open, setOpen] = useState(false);
+  const [pick, setPick] = useState<number | null>(null);
+  const [val, setVal] = useState('');
+  const days = useMemo(
+    () => history.filter((h) => h.targetId === targetId).sort((a, b) => b.endedAt - a.endedAt).slice(0, BACKFILL_DAYS),
+    [history, targetId],
+  );
+  if (days.length === 0) return null;
+  const day = days.find((d) => d.endedAt === pick) ?? days.find((d) => !d.completed) ?? days[0];
+  const add = Math.round(Number(val));
+
+  const save = (n: number) => {
+    const streakOf = () => useTargetsStore.getState().targets.find((t) => t.id === targetId)?.streak ?? 0;
+    const before = streakOf();
+    logPastDay(targetId, day.endedAt, n);
+    const after = streakOf();
+    void hapticsService.impact('medium');
+    toast.success(after > before ? `تقبّل الله، وعادت سلسلتك إلى ${toArabicDigits(after)}` : `سُجّل وِرد ${dayLabel(day.endedAt)}`);
+    setVal('');
+    setOpen(false);
+  };
+
+  return (
+    <>
+      <Button variant="ghost" size="sm" leftIcon={<History size={16} />} onClick={() => setOpen(true)}>
+        سجّل وِرد يوم فائت
+      </Button>
+      <BottomSheet open={open} onClose={() => setOpen(false)} title="وِرد يوم فائت">
+        <div className="flex flex-col gap-3">
+          <p className="text-xs text-text-secondary dark:text-text-on-dark/70">
+            أنجزته ونسيت تسجيله؟ اختر اليوم وأضف ما أنجزته. إن اكتمل ذلك اليوم عادت سلسلتك كما كانت.
+          </p>
+          <div className="flex flex-wrap gap-1.5" role="radiogroup" aria-label="اليوم">
+            {days.map((d) => (
+              <button
+                key={d.endedAt}
+                type="button"
+                role="radio"
+                aria-checked={d === day}
+                onClick={() => setPick(d.endedAt)}
+                className={[
+                  'min-h-9 px-3 rounded-xl text-xs font-semibold inline-flex items-center gap-1 transition-colors',
+                  d === day
+                    ? 'bg-teal text-on-accent'
+                    : 'bg-cream-dark/60 dark:bg-dark-surface text-text-secondary dark:text-text-on-dark/75',
+                ].join(' ')}
+              >
+                {d.completed ? <Check size={12} strokeWidth={3} aria-label="مكتمل" /> : null}
+                {dayLabel(d.endedAt)}
+              </button>
+            ))}
+          </div>
+          <p className="text-center text-xs font-counter text-text-muted">
+            المسجَّل {toArabicDigits(day.done)} من {toArabicDigits(day.goal)} {unitLabel}
+            {day.extra > 0 ? `، ونافلة ${toArabicDigits(day.extra)}` : ''}
+          </p>
+          <TextInput
+            type="number"
+            inputMode="numeric"
+            value={val}
+            onValueChange={setVal}
+            placeholder="كم أنجزت ولم تسجّله؟"
+            aria-label={`ما أنجزته ولم تسجّله (${unitLabel})`}
+            dir="ltr"
+            className="bg-cream-dark/60 dark:bg-dark-surface text-text-primary dark:text-text-on-dark rounded-xl px-3 py-3 text-lg font-counter text-center outline-none focus:ring-2 focus:ring-teal/40"
+          />
+          <div className="grid grid-cols-2 gap-2">
+            <Button variant="gold" disabled={day.completed} onClick={() => save(day.goal - day.done)}>
+              أتممته كاملاً
+            </Button>
+            <Button leftIcon={<Check size={18} />} disabled={!(add > 0)} onClick={() => save(add)}>
+              أضِف
+            </Button>
+          </div>
+        </div>
+      </BottomSheet>
+    </>
+  );
+}
 
 /**
  * The wird over time, from the store's closed periods: completion rate, best

@@ -1,3 +1,4 @@
+import { addDays, addMonths, format, parseISO, startOfMonth, startOfWeek, subDays } from 'date-fns';
 import type { LbRow } from '@/services/leaderboard';
 import { toArabicDigits as ar } from '@/utils/arabicFormat';
 
@@ -31,7 +32,7 @@ export type CrownKeys = Record<CrownPeriod, string>;
 
 /** A lead of at least this share over #2 earns the flourish. */
 export const DOMINANT_LEAD = 0.25;
-/** A field smaller than this (2–4 people) gets the quieter crown. */
+/** …in a field of at least this many (a lead over one other person is no feat). */
 export const FULL_FIELD = 5;
 
 /** The same person on two boards. The 4-digit tag can collide, so the name must match too. */
@@ -46,8 +47,7 @@ export function leaderOf(rows: readonly LbRow[]): { row: LbRow; second: number }
 
 /** A finished period's winner (for streaks), or null. */
 export function winnerOf(rows: readonly LbRow[]): Person | null {
-  const l = leaderOf(rows);
-  return l ? { name: l.row.name, tag: l.row.tag, isMe: l.row.isMe } : null;
+  return wonOf(rows)?.who ?? null;
 }
 
 /**
@@ -81,8 +81,6 @@ export interface Emblem {
   full: boolean;
   /** ≥ 25% ahead of #2 in a full field. */
   dominant: boolean;
-  /** Every crown held was won in a field of 2–4. */
-  quiet: boolean;
   /** The longest run (≥ 2); the higher period wins a tie. */
   streak: { period: CrownPeriod; n: number } | null;
   /** 1 (day) … 6 (all three) — for ordering and tests. */
@@ -104,10 +102,111 @@ export function emblemOf(c: Crowns, who: Person): Emblem | null {
     periods: held,
     full: held.length === 3,
     dominant: crowns.some((x) => x.total >= FULL_FIELD && x.lead >= DOMINANT_LEAD),
-    quiet: crowns.every((x) => x.total < FULL_FIELD),
     streak,
     weight: held.reduce((n, p) => n + WEIGHT[p], 0),
   };
+}
+
+/** The highest of the periods held — the crown that is drawn. */
+export const topPeriod = (periods: readonly CrownPeriod[]): CrownPeriod =>
+  [...CROWN_PERIODS].reverse().find((p) => periods.includes(p)) ?? 'day';
+
+// ── the log: every finished period's #1 ────────────────────────────────────
+/** The board opened this day: no period ending before it has a winner. */
+export const BOARD_START = '2026-11-14';
+/** A finished period can still change this long: late uploads, a wird logged days later (targetsStore.BACKFILL_DAYS). */
+export const SETTLE_DAYS = 8;
+
+/** A finished period's #1 as the log keeps it. */
+export interface Won {
+  who: Person;
+  points: number;
+  /** Participants. */
+  total: number;
+  /** Ahead of #2 by this share of #2's points. */
+  lead: number;
+}
+/** `momentKey(period, key)` → that finished period's #1 (null: nobody — a tie, or a field of one). */
+export type CrownLog = Record<string, Won | null>;
+
+export function wonOf(rows: readonly LbRow[]): Won | null {
+  const l = leaderOf(rows);
+  if (!l) return null;
+  return { who: { name: l.row.name, tag: l.row.tag, isMe: l.row.isMe }, points: l.row.points, total: l.row.total, lead: (l.row.points - l.second) / l.second };
+}
+
+const dk = (d: Date) => format(d, 'yyyy-MM-dd');
+/** The key `n` periods from `key` (a period's key is its first day: the day, its Saturday, the 1st). */
+export function shiftKey(p: CrownPeriod, key: string, n: number): string {
+  const d = parseISO(key);
+  return dk(p === 'day' ? addDays(d, n) : p === 'week' ? addDays(d, 7 * n) : addMonths(d, n));
+}
+/** A period's last day. */
+export const lastDayOf = (p: CrownPeriod, key: string) => dk(subDays(parseISO(shiftKey(p, key, 1)), 1));
+
+export interface ClosedPeriod {
+  period: CrownPeriod;
+  key: string;
+  /** Its last day. */
+  to: string;
+}
+/** Every period finished before `today` since the board opened, day → month. */
+export function closedPeriods(today: string, start = BOARD_START): ClosedPeriod[] {
+  const s = parseISO(start);
+  const first: Record<CrownPeriod, string> = { day: start, week: dk(startOfWeek(s, { weekStartsOn: 6 })), month: dk(startOfMonth(s)) };
+  return CROWN_PERIODS.flatMap((period) => {
+    const out: ClosedPeriod[] = [];
+    for (let key = first[period]; lastDayOf(period, key) < today; key = shiftKey(period, key, 1)) out.push({ period, key, to: lastDayOf(period, key) });
+    return out;
+  });
+}
+/** The closed periods the log lacks, and — unless already read today — those still settling. */
+export function periodsToRead(log: CrownLog, today: string, readToday: boolean): ClosedPeriod[] {
+  const settled = dk(subDays(parseISO(today), SETTLE_DAYS));
+  return closedPeriods(today).filter((c) => !(momentKey(c.period, c.key) in log) || (!readToday && c.to > settled));
+}
+
+/** The winners of the periods before `key`, newest first, as far back as the log reaches (the streaks). */
+export function pastWinners(log: CrownLog, p: CrownPeriod, key: string): (Person | null)[] {
+  const out: (Person | null)[] = [];
+  for (let k = shiftKey(p, key, -1); momentKey(p, k) in log; k = shiftKey(p, k, -1)) out.push(log[momentKey(p, k)]?.who ?? null);
+  return out;
+}
+
+// ── «خزانة تيجانك»: what is won stays won ─────────────────────────────────
+export interface CrownWin {
+  period: CrownPeriod;
+  key: string;
+  won: Won;
+}
+export interface Vault {
+  /** Mine, newest first (a month before the day it closes with). */
+  wins: CrownWin[];
+  count: Record<CrownPeriod, number>;
+  /** The longest run in a row. */
+  best: Record<CrownPeriod, number>;
+}
+
+export function vaultOf(log: CrownLog): Vault {
+  const wins: CrownWin[] = [];
+  for (const [id, won] of Object.entries(log)) {
+    if (!won?.who.isMe) continue;
+    const [period, key] = id.split('|') as [CrownPeriod, string];
+    wins.push({ period, key, won });
+  }
+  wins.sort((a, b) => lastDayOf(b.period, b.key).localeCompare(lastDayOf(a.period, a.key)) || WEIGHT[b.period] - WEIGHT[a.period]);
+  const count = { day: 0, week: 0, month: 0 };
+  const best = { day: 0, week: 0, month: 0 };
+  for (const p of CROWN_PERIODS) {
+    const keys = wins.filter((w) => w.period === p).map((w) => w.key).sort();
+    count[p] = keys.length;
+    let run = 0;
+    keys.forEach((k, i) => {
+      run = i > 0 && shiftKey(p, keys[i - 1], 1) === k ? run + 1 : 1;
+      best[p] = Math.max(best[p], run);
+    });
+  }
+  return { wins, count, best };
 }
 
 // ── words ──────────────────────────────────────────────────────────────────

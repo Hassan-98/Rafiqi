@@ -9,6 +9,7 @@ import { bestStanding, periodRange, refreshBoard, useDayScore, useLeaderboardSto
 import { harvestOf, raceOf, verdictOf } from '@/services/selfRace';
 import { toArabicDigits } from '@/utils/arabicFormat';
 import { CrownEmblem, PersonCrown, useMyEmblem } from '@/components/crowns/CrownEmblem';
+import { CrownTally } from '@/components/crowns/CrownVault';
 import { crownTitle, streakText } from '@/services/crowns';
 
 const ar = toArabicDigits;
@@ -214,6 +215,9 @@ export function LeaderboardHomeCard() {
               <StandingChip link={false} />
             </span>
           ) : null}
+          <span className="flex empty:hidden">
+            <CrownTally />
+          </span>
           {top.length ? (
             <ol aria-label="الثلاثة الأوائل اليوم" className="flex flex-col gap-1">
               {top.map((r) => (

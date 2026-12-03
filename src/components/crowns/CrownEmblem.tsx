@@ -1,38 +1,83 @@
 import { memo, useId, useMemo } from 'react';
-import { emblemLabel, emblemOf, type Emblem, type Person } from '@/services/crowns';
+import { emblemLabel, emblemOf, topPeriod, type CrownPeriod, type Emblem, type Person } from '@/services/crowns';
 import { useCrowns } from '@/services/leaderboard';
 import { toArabicDigits } from '@/utils/arabicFormat';
 
 /**
- * «التيجان» — one combined emblem, each period adding its own mark:
- *   اليوم    a slim three-point crown, a crescent cradling a star on its peak
- *   الأسبوع  the royal five-point crown inside an arabesque laurel wreath
- *   الشهر    the royal crown on a night-blue eight-point seal, jewelled band, a slow sheen
- *   الكامل   all of it, with a radiant halo of rays
- * A dominant lead (≥ 25% over #2) adds a twinkling four-point star; a field of
- * 2–4 people draws the quiet crown: flat gold, no jewels, rays or motion. Colours are tokens
- * (gold-*, teal-*, --crown-gem-*), so every palette and mode works.
- * Drawn on a 48-unit grid; `size` = the px height of the bare crown.
+ * «التيجان» — three ranks you can tell apart even beside a name (owner
+ * 2026-12-03: the week must read richer than the day, the month richer still):
+ *   اليوم    a slim three-point circlet, plain gold, pearl tips
+ *   الأسبوع  a taller five-point royal crown: facets, a jewelled band, the eight-point star
+ *   الشهر    the sultan's crown: velvet cap under pearled arches, an orb and the
+ *           crescent (the hilal opens the month), a broad band of gems, a slow sheen
+ * Each is drawn at the same scale, so the higher crown is also the larger one.
+ * Holding two crowns lights a halo behind the higher; all three («التاج الكامل»)
+ * add the laurel and the turning rays. From 34 px the week wears the laurel and
+ * the month its rays. A dominant lead (≥ 25% over #2) adds a twinkle.
+ * Colours are tokens (gold-*, --crown-*), so every palette and mode works.
+ * Drawn on a 48-unit grid; `size` px = 37 units (the week's crown ≈ `size`).
  */
 
 const rad = (d: number) => (d * Math.PI) / 180;
+const f = (n: number) => n.toFixed(2);
 function star(n: number, outer: number, inner: number, cx: number, cy: number): string {
   const pts: string[] = [];
   for (let i = 0; i < n * 2; i++) {
     const a = rad(-90 + (i * 180) / n);
     const r = i % 2 ? inner : outer;
-    pts.push(`${(cx + r * Math.cos(a)).toFixed(2)},${(cy + r * Math.sin(a)).toFixed(2)}`);
+    pts.push(`${f(cx + r * Math.cos(a))},${f(cy + r * Math.sin(a))}`);
   }
   return pts.join(' ');
 }
 
-// Crown bodies: tips joined by scalloped arches, on a gently smiling band.
-const ROYAL = 'M12.6 32 L11 19 Q14.3 28.4 17.5 15.6 Q20.8 27.2 24 11.4 Q27.2 27.2 30.5 15.6 Q33.7 28.4 37 19 L35.4 32 Z';
+interface Shape {
+  body: string;
+  band: string;
+  /** The band's light top edge. */
+  rim: string;
+  tips: [number, number][];
+  pearl: number;
+  /** Content box (x y w h), tight around the crown. */
+  box: readonly [number, number, number, number];
+}
+
+const DAY: Shape = {
+  body: 'M14.4 32 L12.8 20.4 Q18.8 29.6 24 12.4 Q29.2 29.6 35.2 20.4 L33.6 32 Z',
+  band: 'M13.8 30.8 Q24 33.4 34.2 30.8 L34.2 35.2 Q24 37.8 13.8 35.2 Z',
+  rim: 'M14.6 31.8 Q24 34.2 33.4 31.8',
+  tips: [[12.8, 20.4], [24, 12.4], [35.2, 20.4]],
+  pearl: 1.6,
+  box: [10.6, 10.2, 26.8, 28.2],
+};
+const ROYAL_BODY = 'M12.6 32 L11 19 Q14.3 28.4 17.5 15.6 Q20.8 27.2 24 11.4 Q27.2 27.2 30.5 15.6 Q33.7 28.4 37 19 L35.4 32 Z';
 const ROYAL_TIPS: [number, number][] = [[11, 19], [17.5, 15.6], [24, 11.4], [30.5, 15.6], [37, 19]];
-const ROYAL_BAND = 'M11.6 30.4 Q24 33.8 36.4 30.4 L36.4 36 Q24 39.4 11.6 36 Z';
-const SLIM = 'M14.4 32 L12.8 20.4 Q18.8 29.6 24 12.4 Q29.2 29.6 35.2 20.4 L33.6 32 Z';
-const SLIM_TIPS: [number, number][] = [[12.8, 20.4], [24, 12.4], [35.2, 20.4]];
-const SLIM_BAND = 'M13.8 30.8 Q24 33.4 34.2 30.8 L34.2 35.2 Q24 37.8 13.8 35.2 Z';
+const WEEK: Shape = {
+  body: ROYAL_BODY,
+  band: 'M11.6 30.4 Q24 33.8 36.4 30.4 L36.4 36 Q24 39.4 11.6 36 Z',
+  rim: 'M12.6 31.4 Q24 34.6 35.4 31.4',
+  tips: ROYAL_TIPS,
+  pearl: 1.75,
+  box: [8.6, 4.4, 30.8, 35.6],
+};
+const MONTH: Shape = {
+  body: ROYAL_BODY,
+  band: 'M10.6 30 Q24 33.6 37.4 30 L37.4 37.6 Q24 41.2 10.6 37.6 Z',
+  rim: 'M11.6 31 Q24 34.4 36.4 31',
+  tips: ROYAL_TIPS,
+  pearl: 1.85,
+  box: [8.4, -2.6, 31.2, 44.6],
+};
+const SHAPE: Record<CrownPeriod, Shape> = { day: DAY, week: WEEK, month: MONTH };
+
+// The month's velvet cap and the arches over it (left half; the right is its mirror).
+const ARCH = [[11.2, 30.6], [11.2, 13.4], [17.4, 8.6], [24, 8.6]] as const;
+const CAP = 'M11.2 30.6 C11.2 13.4 17.4 8.6 24 8.6 C30.6 8.6 36.8 13.4 36.8 30.6 Z';
+const ARCH_PEARLS = [0.66, 0.88].flatMap((t) => {
+  const u = 1 - t;
+  const x = u ** 3 * ARCH[0][0] + 3 * u * u * t * ARCH[1][0] + 3 * u * t * t * ARCH[2][0] + t ** 3 * ARCH[3][0];
+  const y = u ** 3 * ARCH[0][1] + 3 * u * u * t * ARCH[1][1] + 3 * u * t * t * ARCH[2][1] + t ** 3 * ARCH[3][1];
+  return [[x, y], [48 - x, y]];
+});
 
 // The laurel: paired leaves along an arc from the bottom knot up the left side (mirrored for the right).
 const LAUREL_C = { x: 24, y: 24.5, r: 20.6 };
@@ -40,7 +85,7 @@ const onArc = (deg: number) => [LAUREL_C.x + LAUREL_C.r * Math.cos(rad(deg)), LA
 const STEM = (() => {
   const [x1, y1] = onArc(100);
   const [x2, y2] = onArc(212);
-  return `M${x1.toFixed(2)} ${y1.toFixed(2)} A${LAUREL_C.r} ${LAUREL_C.r} 0 0 1 ${x2.toFixed(2)} ${y2.toFixed(2)}`;
+  return `M${f(x1)} ${f(y1)} A${LAUREL_C.r} ${LAUREL_C.r} 0 0 1 ${f(x2)} ${f(y2)}`;
 })();
 const LEAVES = [108, 127, 146, 165, 184, 203].flatMap((deg, i) => {
   const [x, y] = onArc(deg);
@@ -57,39 +102,37 @@ const TIP_LEAF = (() => {
 })();
 const LEAF = 'M0 0 Q2.7 -1.55 5.6 0 Q2.7 1.55 0 0 Z';
 
-/** An eight-point seal turned half a point, so a valley (not a spike) sits under the finial. */
-function seal(outer: number, inner: number): string {
-  const pts: string[] = [];
-  for (let i = 0; i < 16; i++) {
-    const a = rad(-90 + i * 22.5);
-    const r = i % 2 ? outer : inner;
-    pts.push(`${(24 + r * Math.cos(a)).toFixed(2)},${(24.4 + r * Math.sin(a)).toFixed(2)}`);
-  }
-  return pts.join(' ');
-}
-const SEAL = seal(22.6, 17.6);
-const SEAL_SMALL = seal(18.4, 14.3);
-/** Tapered rays: many fine ones for a large emblem, a few bold ones inline. */
+/** Tapered rays around the crown's heart: many fine ones large, a few bold ones inline. */
+const RAY_C = { x: 24, y: 21 };
 function rays(n: number, r1: number, long: number, short: number, half: number): string[] {
   return Array.from({ length: n }, (_, i) => {
     const a = -90 + (i * 360) / n;
     const r2 = i % 2 ? short : long;
-    const p = (r: number, d: number) => `${(24 + r * Math.cos(rad(d))).toFixed(2)},${(24.4 + r * Math.sin(rad(d))).toFixed(2)}`;
+    const p = (r: number, d: number) => `${f(RAY_C.x + r * Math.cos(rad(d)))},${f(RAY_C.y + r * Math.sin(rad(d)))}`;
     return `${p(r1, a - half)} ${p(r2, a)} ${p(r1, a + half)}`;
   });
 }
-const RAYS_FINE = rays(40, 17, 29, 24.5, 2.1);
-const RAYS_BOLD = rays(16, 18, 28, 24.5, 5.5);
+const RAYS_FINE = rays(40, 18, 30, 25.5, 2.1);
+const RAYS_BOLD = rays(16, 19, 29.5, 25.5, 5.5);
 const TWINKLE = 'M0 -5.2 Q1.1 -1.1 5.2 0 Q1.1 1.1 0 5.2 Q-1.1 1.1 -5.2 0 Q-1.1 -1.1 0 -5.2 Z';
 
-// Boxes (x y w h): the bare crown, framed (wreath / seal), radiant (rays).
-const BOX_CROWN = [7, 2.6, 34, 37] as const;
-const BOX_FRAMED = [-0.5, -0.5, 49, 49] as const;
-const BOX_RADIANT = [-5.5, -5.1, 59, 59] as const;
+const BOX_LAUREL = [-0.5, -0.5, 49, 49] as const;
+const BOX_RAYS = [-6.5, -9.5, 61, 61] as const;
+/** Size (px) from which the week wears its laurel and the month its rays. */
+const FRAME_FROM = 34;
+
+/** The smallest box holding all of `boxes`. */
+function union(...boxes: (readonly [number, number, number, number])[]): [number, number, number, number] {
+  const x = Math.min(...boxes.map((b) => b[0]));
+  const y = Math.min(...boxes.map((b) => b[1]));
+  const r = Math.max(...boxes.map((b) => b[0] + b[2]));
+  const b = Math.max(...boxes.map((b) => b[1] + b[3]));
+  return [x, y, r - x, b - y];
+}
 
 export interface CrownEmblemProps {
-  emblem: Pick<Emblem, 'periods' | 'dominant' | 'quiet'>;
-  /** Px height of the bare crown; framed / radiant emblems grow around it. */
+  emblem: Pick<Emblem, 'periods' | 'dominant'>;
+  /** Px for 37 grid units — the week's crown is about this tall; the day's smaller, the month's taller. */
   size?: number;
   /** Sheen, twinkle and the turning rays (CSS; off under reduced motion). */
   animate?: boolean;
@@ -99,31 +142,24 @@ export interface CrownEmblemProps {
 export const CrownEmblem = memo(function CrownEmblem({ emblem, size = 16, animate = true, className = '' }: CrownEmblemProps) {
   const uid = useId().replace(/[^a-zA-Z0-9_-]/g, '');
   const id = (k: string) => `cr-${uid}-${k}`;
-  const day = emblem.periods.includes('day');
-  const week = emblem.periods.includes('week');
-  const month = emblem.periods.includes('month');
-  const full = day && week && month;
-  const quiet = emblem.quiet;
-  const royal = week || month;
-  const radiant = full && !quiet;
-  const framed = week || month;
-  const box = radiant ? BOX_RADIANT : framed ? BOX_FRAMED : BOX_CROWN;
-  const unit = size / BOX_CROWN[3];
-  const w = box[2] * unit;
-  const h = box[3] * unit;
-  const body = royal ? ROYAL : SLIM;
-  const band = royal ? ROYAL_BAND : SLIM_BAND;
-  const tips = royal ? ROYAL_TIPS : SLIM_TIPS;
-  const finialY = royal ? 11.4 : 12.4;
-  const ink = quiet ? 'var(--color-gold)' : `url(#${id('gold')})`;
-  const sparkle = emblem.dominant && !quiet;
-  const motion = animate && !quiet;
+  const top = topPeriod(emblem.periods);
+  const s = SHAPE[top];
+  const full = emblem.periods.length === 3;
+  const pair = emblem.periods.length === 2;
+  const big = size >= FRAME_FROM;
+  const laurel = full || (top === 'week' && big);
+  const radiant = full || (top === 'month' && big);
+  const box = union(s.box, ...(laurel ? [BOX_LAUREL] : []), ...(radiant ? [BOX_RAYS] : []), ...(pair ? [[2, -1, 44, 44] as const] : []));
+  const unit = size / 37;
+  const gold = `url(#${id('gold')})`;
+  const week = top === 'week';
+  const month = top === 'month';
 
   return (
     <svg
-      viewBox={box.join(' ')}
-      width={w}
-      height={h}
+      viewBox={box.map(f).join(' ')}
+      width={box[2] * unit}
+      height={box[3] * unit}
       className={['shrink-0 overflow-visible', className].join(' ')}
       aria-hidden
       focusable="false"
@@ -138,15 +174,15 @@ export const CrownEmblem = memo(function CrownEmblem({ emblem, size = 16, animat
           <stop offset="0" style={{ stopColor: 'var(--color-gold-light)' }} />
           <stop offset="1" style={{ stopColor: 'var(--color-gold-dark)' }} />
         </linearGradient>
-        <linearGradient id={id('night')} x1="0" y1="0" x2="0" y2="1">
-          <stop offset="0" style={{ stopColor: 'var(--color-teal-dark)' }} />
-          <stop offset="1" style={{ stopColor: 'var(--color-dark-bg)' }} />
-        </linearGradient>
+        <radialGradient id={id('velvet')} cx="0.5" cy="0.25" r="0.85">
+          <stop offset="0" style={{ stopColor: 'var(--crown-velvet)' }} />
+          <stop offset="1" style={{ stopColor: 'var(--crown-velvet-deep)' }} />
+        </radialGradient>
         <radialGradient id={id('halo')}>
-          <stop offset="0.35" style={{ stopColor: 'var(--color-gold-light)', stopOpacity: 0.55 }} />
+          <stop offset="0.3" style={{ stopColor: 'var(--color-gold-light)', stopOpacity: 0.6 }} />
           <stop offset="1" style={{ stopColor: 'var(--color-gold-light)', stopOpacity: 0 }} />
         </radialGradient>
-        <radialGradient id={id('ray')} gradientUnits="userSpaceOnUse" cx="24" cy="24.4" r="29">
+        <radialGradient id={id('ray')} gradientUnits="userSpaceOnUse" cx={RAY_C.x} cy={RAY_C.y} r="30">
           <stop offset="0.55" style={{ stopColor: 'var(--color-gold-light)', stopOpacity: 0.95 }} />
           <stop offset="1" style={{ stopColor: 'var(--color-gold)', stopOpacity: 0 }} />
         </radialGradient>
@@ -156,43 +192,27 @@ export const CrownEmblem = memo(function CrownEmblem({ emblem, size = 16, animat
           <stop offset="1" stopColor="white" stopOpacity="0" />
         </linearGradient>
         <clipPath id={id('clip')}>
-          <path d={body} />
-          <path d={band} />
+          <path d={s.body} />
+          <path d={s.band} />
         </clipPath>
         <mask id={id('moon')}>
-          <circle cx="24" cy={finialY - 3.7} r="3.4" fill="white" />
-          <circle cx="24" cy={finialY - 5.2} r="2.85" fill="black" />
+          <circle cx="24" cy="1.2" r="3.1" fill="white" />
+          <circle cx="24" cy="-0.2" r="2.6" fill="black" />
         </mask>
       </defs>
 
-      {/* ── the full crown: halo and rays ── */}
+      {/* ── behind: rays (month / all three), halo (two or more crowns) ── */}
       {radiant ? (
-        <>
-          <circle cx="24" cy="24.4" r="29" fill={`url(#${id('halo')})`} className={motion ? 'badge-glow' : undefined} />
-          <g className={motion ? 'badge-spin' : undefined} fill={`url(#${id('ray')})`}>
-            {(size >= 40 ? RAYS_FINE : RAYS_BOLD).map((pts, i) => (
-              <polygon key={i} points={pts} />
-            ))}
-          </g>
-        </>
+        <g className={animate ? 'badge-spin' : undefined} fill={`url(#${id('ray')})`}>
+          {(size >= 40 ? RAYS_FINE : RAYS_BOLD).map((pts, i) => (
+            <polygon key={i} points={pts} />
+          ))}
+        </g>
       ) : null}
+      {pair || full ? <circle cx="24" cy="23" r={full ? 27 : 21} fill={`url(#${id('halo')})`} className={animate ? 'badge-glow' : undefined} /> : null}
 
-      {/* ── the month: an eight-point seal ── */}
-      {month ? (
-        <polygon
-          points={week ? SEAL_SMALL : SEAL}
-          fill={quiet ? 'none' : `url(#${id('night')})`}
-          stroke="var(--color-gold)"
-          strokeWidth={quiet ? 1.3 : 1.1}
-          strokeLinejoin="round"
-        />
-      ) : null}
-      {month && !quiet ? (
-        <circle cx="24" cy="24.4" r={week ? 13.6 : 15.4} fill="none" stroke="var(--color-gold-light)" strokeWidth="0.45" strokeOpacity="0.55" strokeDasharray="0.6 1.4" />
-      ) : null}
-
-      {/* ── the week: an arabesque laurel ── */}
-      {week ? (
+      {/* ── the laurel (the week from 34 px, all three always) ── */}
+      {laurel ? (
         <g>
           {[0, 1].map((side) => (
             <g key={side} transform={side ? 'matrix(-1 0 0 1 48 0)' : undefined}>
@@ -201,98 +221,97 @@ export const CrownEmblem = memo(function CrownEmblem({ emblem, size = 16, animat
                 <path
                   key={i}
                   d={LEAF}
-                  transform={`translate(${l.x.toFixed(2)} ${l.y.toFixed(2)}) rotate(${l.rot.toFixed(1)}) scale(${l.s.toFixed(2)})`}
-                  fill={quiet ? 'var(--color-gold)' : `url(#${id('leaf')})`}
+                  transform={`translate(${f(l.x)} ${f(l.y)}) rotate(${l.rot.toFixed(1)}) scale(${f(l.s)})`}
+                  fill={`url(#${id('leaf')})`}
                   stroke="var(--color-gold-dark)"
                   strokeWidth="0.35"
                 />
               ))}
             </g>
           ))}
-          <circle cx="24" cy="45.2" r="1.5" fill={quiet ? 'var(--color-gold)' : 'var(--crown-gem-ruby)'} stroke="var(--color-gold-dark)" strokeWidth="0.5" />
+          <circle cx="24" cy="45.2" r="1.5" fill="var(--crown-gem-ruby)" stroke="var(--color-gold-dark)" strokeWidth="0.5" />
         </g>
       ) : null}
 
-      {/* ── the crown (a touch smaller when both the seal and the wreath frame it) ── */}
-      <g strokeLinejoin="round" transform={week && month ? 'translate(24 26) scale(0.84) translate(-24 -26)' : undefined}>
-        <path d={body} fill={ink} stroke="var(--color-gold-dark)" strokeWidth="0.75" />
+      <g strokeLinejoin="round" transform={laurel && month ? 'translate(24 24) scale(0.86) translate(-24 -24)' : undefined}>
+        {/* ── the month: velvet cap, pearled arches, the orb and the hilal ── */}
+        {month ? (
+          <>
+            <path d={CAP} fill={`url(#${id('velvet')})`} stroke="var(--color-gold-dark)" strokeWidth="0.6" />
+            <path d={CAP.replace(' Z', '')} fill="none" stroke={gold} strokeWidth="1.5" strokeLinecap="round" />
+            {ARCH_PEARLS.map(([x, y], i) => (
+              <circle key={i} cx={x} cy={y} r="0.85" fill="var(--crown-pearl)" stroke="var(--color-gold-dark)" strokeWidth="0.3" />
+            ))}
+            <circle cx="24" cy="6.3" r="2.3" fill={gold} stroke="var(--color-gold-dark)" strokeWidth="0.5" />
+            <path d="M21.8 6.3 H26.2" stroke="var(--color-gold-dark)" strokeWidth="0.4" />
+            <rect x="19" y="-3" width="10" height="7" fill={gold} mask={`url(#${id('moon')})`} />
+            <circle cx="24" cy="1.2" r="3.1" fill="none" stroke="var(--color-gold-dark)" strokeWidth="0.45" mask={`url(#${id('moon')})`} />
+            <polygon points={star(5, 1.2, 0.52, 24, 0.1)} fill="var(--color-gold-light)" />
+          </>
+        ) : null}
+
+        {/* ── the crown ── */}
+        <path d={s.body} fill={gold} stroke="var(--color-gold-dark)" strokeWidth="0.75" />
         {/* facets: a fine light line from each inner tip down to the band */}
-        {!quiet
-          ? tips.slice(1, -1).map(([x, y]) => (
-              <path key={x} d={`M${x} ${y + 2.4} L${x + (24 - x) * 0.08} 30.6`} stroke="var(--color-gold-light)" strokeWidth="0.5" strokeOpacity="0.55" strokeLinecap="round" />
+        {top !== 'day'
+          ? s.tips.slice(1, -1).map(([x, y]) => (
+              <path key={x} d={`M${x} ${y + 2.4} L${f(x + (24 - x) * 0.08)} 30.6`} stroke="var(--color-gold-light)" strokeWidth="0.5" strokeOpacity="0.6" strokeLinecap="round" />
             ))
           : null}
-        <path d={band} fill={ink} stroke="var(--color-gold-dark)" strokeWidth="0.75" />
-        {!quiet ? (
-          <path
-            d={royal ? 'M12.6 31.4 Q24 34.6 35.4 31.4' : 'M14.6 31.8 Q24 34.2 33.4 31.8'}
-            fill="none"
-            stroke="var(--color-gold-light)"
-            strokeWidth="0.55"
-            strokeOpacity="0.9"
-          />
-        ) : null}
-        {tips.map(([x, y], i) => (
+        <path d={s.band} fill={gold} stroke="var(--color-gold-dark)" strokeWidth="0.75" />
+        <path d={s.rim} fill="none" stroke="var(--color-gold-light)" strokeWidth="0.55" strokeOpacity="0.9" />
+        {s.tips.map(([x, y], i) => (
           <circle
             key={i}
             cx={x}
             cy={y}
-            r={royal ? 1.75 : 1.6}
-            fill="var(--color-gold-light)"
+            r={s.pearl}
+            fill={month ? 'var(--crown-pearl)' : 'var(--color-gold-light)'}
             stroke="var(--color-gold-dark)"
             strokeWidth="0.5"
           />
         ))}
-        {/* month: a jewelled band */}
-        {month && !quiet ? (
+
+        {/* week: three gems and the eight-point star */}
+        {week ? (
           <>
-            <path d="M24 32.6 L26.3 35 L24 37.4 L21.7 35 Z" fill="var(--crown-gem-emerald)" stroke="var(--color-gold-dark)" strokeWidth="0.45" />
-            <path d="M23.2 34 L24 33.3 L24.6 34.1 Z" fill="white" fillOpacity="0.75" />
-            <circle cx="17.3" cy="34.3" r="1.35" fill="var(--crown-gem-ruby)" stroke="var(--color-gold-dark)" strokeWidth="0.4" />
-            <circle cx="30.7" cy="34.3" r="1.35" fill="var(--crown-gem-ruby)" stroke="var(--color-gold-dark)" strokeWidth="0.4" />
-            {[14, 20.7, 27.3, 34].map((x) => (
-              <circle key={x} cx={x} cy={x === 14 || x === 34 ? 33.3 : 34.6} r="0.62" fill="var(--color-gold-light)" />
-            ))}
+            <circle cx="17.3" cy="34.6" r="1.3" fill="var(--crown-gem-ruby)" stroke="var(--color-gold-dark)" strokeWidth="0.4" />
+            <path d="M24 32.6 L26.2 34.9 L24 37.2 L21.8 34.9 Z" fill="var(--crown-gem-emerald)" stroke="var(--color-gold-dark)" strokeWidth="0.45" />
+            <circle cx="30.7" cy="34.6" r="1.3" fill="var(--crown-gem-ruby)" stroke="var(--color-gold-dark)" strokeWidth="0.4" />
+            <polygon points={star(8, 3, 1.6, 24, 7.9)} fill={gold} stroke="var(--color-gold-dark)" strokeWidth="0.4" />
           </>
         ) : null}
-        {/* week only: a single gem at the band's heart */}
-        {week && !month && !quiet ? (
-          <circle cx="24" cy="34.8" r="1.4" fill="var(--crown-gem-emerald)" stroke="var(--color-gold-dark)" strokeWidth="0.45" />
+
+        {/* month: a broad band of gems between two rows of pearls */}
+        {month ? (
+          <>
+            {[13.4, 16.9, 20.4, 27.6, 31.1, 34.6].map((x) => (
+              <circle key={x} cx={x} cy={x < 15 || x > 33 ? 32.2 : 33.2} r="0.55" fill="var(--crown-pearl)" />
+            ))}
+            <circle cx="15.6" cy="35.4" r="1.05" fill="var(--crown-gem-emerald)" stroke="var(--color-gold-dark)" strokeWidth="0.35" />
+            <circle cx="19.2" cy="36.1" r="1.5" fill="var(--crown-gem-ruby)" stroke="var(--color-gold-dark)" strokeWidth="0.4" />
+            <path d="M24 33 L26.9 36.1 L24 39.2 L21.1 36.1 Z" fill="var(--crown-gem-emerald)" stroke="var(--color-gold-dark)" strokeWidth="0.45" />
+            <path d="M23.1 34.6 L24 33.8 L24.7 34.7 Z" fill="white" fillOpacity="0.75" />
+            <circle cx="28.8" cy="36.1" r="1.5" fill="var(--crown-gem-ruby)" stroke="var(--color-gold-dark)" strokeWidth="0.4" />
+            <circle cx="32.4" cy="35.4" r="1.05" fill="var(--crown-gem-emerald)" stroke="var(--color-gold-dark)" strokeWidth="0.35" />
+            {animate ? (
+              <g clipPath={`url(#${id('clip')})`}>
+                <polygon className="crown-sheen" points="9,6 16,6 11,42 4,42" fill={`url(#${id('sheen')})`} />
+              </g>
+            ) : null}
+          </>
         ) : null}
-
-      {/* the finial: the day's crescent and star, else an eight-point star */}
-      {day ? (
-        <>
-          <rect x="18" y={finialY - 8} width="12" height="8" fill={ink} mask={`url(#${id('moon')})`} />
-          <circle cx="24" cy={finialY - 3.7} r="3.4" fill="none" stroke="var(--color-gold-dark)" strokeWidth="0.45" mask={`url(#${id('moon')})`} />
-          <polygon points={star(5, 1.35, 0.6, 24, finialY - 5.1)} fill={quiet ? 'var(--color-gold)' : 'var(--color-gold-light)'} />
-        </>
-      ) : (
-        <polygon
-          points={star(8, 2.9, 1.55, 24, finialY - 3)}
-          fill={ink}
-          stroke="var(--color-gold-dark)"
-          strokeWidth="0.4"
-        />
-      )}
-
-      {/* the month's sheen */}
-      {month && motion ? (
-        <g clipPath={`url(#${id('clip')})`}>
-          <polygon className="crown-sheen" points="9,6 16,6 11,42 4,42" fill={`url(#${id('sheen')})`} />
-        </g>
-      ) : null}
       </g>
 
       {/* a dominant lead */}
-      {sparkle ? (
+      {emblem.dominant ? (
         <path
           d={TWINKLE}
-          transform={radiant ? 'translate(41.5 6.5)' : framed ? 'translate(41 7)' : 'translate(37.2 7.2)'}
+          transform={`translate(${f(Math.min(box[0] + box[2] - 4, 41.5))} ${f(Math.max(box[1] + 4.5, 2))})`}
           fill="var(--color-gold-light)"
           stroke="var(--color-gold-dark)"
           strokeWidth="0.35"
-          className={motion ? 'crown-twinkle' : undefined}
+          className={animate ? 'crown-twinkle' : undefined}
         />
       ) : null}
     </svg>

@@ -3,7 +3,7 @@ import { useProgressStore, frozenDays } from '@/store/progressStore';
 import { useQiyamStore, qiyamNightKey, type QiyamNight } from '@/store/qiyamStore';
 import { useActivityLogStore, type ActivityEvent } from '@/store/activityLogStore';
 import { useTargetsStore, liveRescue, TARGET_UNIT_LABEL, type Target } from '@/store/targetsStore';
-import { findBreak, rescueMultiplier, usualAmount } from '@/services/streakRescueMath';
+import { findBreak, rescueMultiplier, rescueSurcharge, usualAmount, RESCUE_RATE } from '@/services/streakRescueMath';
 import { useStreakRescueStore } from '@/store/streakRescueStore';
 import { dateKeyOf, toArabicDigits } from '@/services/statsService';
 import { watchSlice } from '@/services/smartNotifications';
@@ -12,7 +12,7 @@ import type { DailyProgress } from '@/types';
 
 /**
  * «استعادة السلسلة»: when a streak breaks, offer to restore it by doing MORE
- * today — the usual amount +50% for each day missed (150%, 200%, …) — until a
+ * today — the usual amount +25% for each day missed (125%, 150%, …) — until a
  * week has passed since the break, then the offer lapses. The surplus is the
  * price of the streak, not نافلة.
  *
@@ -23,7 +23,7 @@ import type { DailyProgress } from '@/types';
  *   accepts, the day's goal rises, and meeting it joins the lost chain.
  */
 
-export { rescueMultiplier };
+export { rescueMultiplier, RESCUE_RATE };
 
 export interface RescueOffer {
   /** 'dhikr' | 'qiyam' | `awrad:<targetId>` — also the dismiss key. */
@@ -119,7 +119,7 @@ function awradOffers(s: Sources): RescueOffer[] {
         title: `وِرد «${t.title}»`,
         lost: r.lost,
         step: r.step,
-        required: r.surcharge ? t.total : t.total + Math.ceil((base * r.step) / 2),
+        required: r.surcharge ? t.total : t.total + rescueSurcharge(base, r.step),
         done: t.current + (r.surcharge ? 0 : t.extra ?? 0),
         unit: TARGET_UNIT_LABEL[t.unit],
         to: `/targets/${t.id}`,
