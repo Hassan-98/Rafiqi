@@ -507,20 +507,26 @@ function dayLabel(endedAt: number): string {
   return ago === 1 ? 'أمس' : ago === 2 ? 'أول أمس' : periodFmt.format(endedAt);
 }
 
-/** «سجّل وِرد يوم فائت»: reps done on one of the last closed days but never counted. */
+/**
+ * «سجّل وِرد يوم فائت»: one of the last closed days, its count editable either way —
+ * reps never counted, or a wrong entry taken back (owner 2026-12-05).
+ */
 function PastDayLogger({ targetId, unitLabel }: { targetId: string; unitLabel: string }) {
   const history = useTargetsStore((s) => s.history);
   const logPastDay = useTargetsStore((s) => s.logPastDay);
   const [open, setOpen] = useState(false);
   const [pick, setPick] = useState<number | null>(null);
-  const [val, setVal] = useState('');
+  /** null = untouched: the field shows what the day holds. */
+  const [val, setVal] = useState<string | null>(null);
   const days = useMemo(
     () => history.filter((h) => h.targetId === targetId).sort((a, b) => b.endedAt - a.endedAt).slice(0, BACKFILL_DAYS),
     [history, targetId],
   );
   if (days.length === 0) return null;
   const day = days.find((d) => d.endedAt === pick) ?? days.find((d) => !d.completed) ?? days[0];
-  const add = Math.round(Number(val));
+  const recorded = day.done + day.extra;
+  const typed = val === null ? recorded : Math.round(Number(val));
+  const valid = val === null || (val.trim() !== '' && Number.isFinite(typed) && typed >= 0);
 
   const save = (n: number) => {
     const streakOf = () => useTargetsStore.getState().targets.find((t) => t.id === targetId)?.streak ?? 0;
@@ -528,8 +534,14 @@ function PastDayLogger({ targetId, unitLabel }: { targetId: string; unitLabel: s
     logPastDay(targetId, day.endedAt, n);
     const after = streakOf();
     void hapticsService.impact('medium');
-    toast.success(after > before ? `تقبّل الله، وعادت سلسلتك إلى ${toArabicDigits(after)}` : `سُجّل وِرد ${dayLabel(day.endedAt)}`);
-    setVal('');
+    toast.success(
+      after > before
+        ? `تقبّل الله، وعادت سلسلتك إلى ${toArabicDigits(after)}`
+        : after < before
+          ? `عُدّل وِرد ${dayLabel(day.endedAt)}، وسلسلتك الآن ${toArabicDigits(after)}`
+          : `${n > 0 ? 'سُجّل' : 'عُدّل'} وِرد ${dayLabel(day.endedAt)}`,
+    );
+    setVal(null);
     setOpen(false);
   };
 
@@ -541,7 +553,7 @@ function PastDayLogger({ targetId, unitLabel }: { targetId: string; unitLabel: s
       <BottomSheet open={open} onClose={() => setOpen(false)} title="وِرد يوم فائت">
         <div className="flex flex-col gap-3">
           <p className="text-xs text-text-secondary dark:text-text-on-dark/70">
-            أنجزته ونسيت تسجيله؟ اختر اليوم وأضف ما أنجزته. إن اكتمل ذلك اليوم عادت سلسلتك كما كانت.
+            نسيت تسجيله أو سجّلت رقمًا خطأ؟ اختر اليوم واكتب ما أنجزته فيه. إن اكتمل ذلك اليوم عادت سلسلتك كما كانت.
           </p>
           <div className="flex flex-wrap gap-1.5" role="radiogroup" aria-label="اليوم">
             {days.map((d) => (
@@ -550,7 +562,10 @@ function PastDayLogger({ targetId, unitLabel }: { targetId: string; unitLabel: s
                 type="button"
                 role="radio"
                 aria-checked={d === day}
-                onClick={() => setPick(d.endedAt)}
+                onClick={() => {
+                  setPick(d.endedAt);
+                  setVal(null);
+                }}
                 className={[
                   'min-h-9 px-3 rounded-xl text-xs font-semibold inline-flex items-center gap-1 transition-colors',
                   d === day
@@ -570,19 +585,24 @@ function PastDayLogger({ targetId, unitLabel }: { targetId: string; unitLabel: s
           <TextInput
             type="number"
             inputMode="numeric"
-            value={val}
+            value={val ?? String(recorded)}
             onValueChange={setVal}
-            placeholder="كم أنجزت ولم تسجّله؟"
-            aria-label={`ما أنجزته ولم تسجّله (${unitLabel})`}
+            onFocus={(e) => e.currentTarget.select()}
+            aria-label={`ما أنجزته في ذلك اليوم (${unitLabel})`}
             dir="ltr"
             className="bg-cream-dark/60 dark:bg-dark-surface text-text-primary dark:text-text-on-dark rounded-xl px-3 py-3 text-lg font-counter text-center outline-none focus:ring-2 focus:ring-teal/40"
           />
+          {typed < day.goal && day.completed && valid ? (
+            <p className="text-center text-xs text-text-secondary dark:text-text-on-dark/70">
+              أقل من الهدف: لن يُعدّ ذلك اليوم مكتملًا
+            </p>
+          ) : null}
           <div className="grid grid-cols-2 gap-2">
             <Button variant="gold" disabled={day.completed} onClick={() => save(day.goal - day.done)}>
               أتممته كاملاً
             </Button>
-            <Button leftIcon={<Check size={18} />} disabled={!(add > 0)} onClick={() => save(add)}>
-              أضِف
+            <Button leftIcon={<Check size={18} />} disabled={!valid || typed === recorded} onClick={() => save(typed - recorded)}>
+              حفظ
             </Button>
           </div>
         </div>

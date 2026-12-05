@@ -352,7 +352,7 @@ export function scoreDay(s: ScoreInput, k: string): DayScore {
   // الأوراد, الختمات and الجلسات earns nothing; a Qur'an wird scores as a wird). Each khatma page
   // counts once, on the day مصحفي first logged it inside its khatma (quranTypeStats).
   const qt = s.mushafi.khatmas.length
-    ? quranTypeStats(s.mushafi.days, s.mushafi.khatmas, s.mushafi.marks, k, s.mushafi.tops)
+    ? quranTypeStats(s.mushafi.days, s.mushafi.khatmas, s.mushafi.marks, k, s.mushafi.tops, s.mushafi.sessions)
     : undefined;
   if (qt) {
     const heard = qt.listen.days[k] ?? 0;

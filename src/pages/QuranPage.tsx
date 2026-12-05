@@ -209,7 +209,7 @@ function Linked({ code }: { code: string }) {
     () => mushafiToday(days, khatmas, marks, today, legacyWird?.unit === 'page' ? legacyWird.amount : fallback),
     [days, khatmas, marks, today, fallback, legacyWird],
   );
-  const types = useMemo(() => quranTypeStats(days, khatmas, marks, today, tops), [days, khatmas, marks, today, tops]);
+  const types = useMemo(() => quranTypeStats(days, khatmas, marks, today, tops, sessions), [days, khatmas, marks, today, tops, sessions]);
   const ses = useMemo(() => sessionStats(sessions), [sessions]);
   const m = hifzModel(sessions, now, cycle); // cached per minute inside
   // Sessions' pages per day in the type they belong to (reading → تلاوة, hifz/review → مراجعة) — beyond the khatmas'.

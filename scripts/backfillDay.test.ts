@@ -88,6 +88,34 @@ const wird = (p: Partial<Target>): Target => ({
   const out = backfillDay(wird({ streak: 4 }), [rec(1, 100)], endOf(1), 30)!;
   assert.deepEqual([out.record.done, out.record.extra, out.target.streak], [100, 30, 4]);
 }
+// A wrong entry taken back (owner 2026-12-05): the نافلة goes first, the chain stays.
+{
+  const out = backfillDay(wird({ streak: 4 }), [{ ...rec(1, 100), extra: 900 }], endOf(1), -800)!;
+  assert.deepEqual([out.record.done, out.record.extra, out.record.completed, out.target.streak], [100, 100, true, 4]);
+}
+// «أتممته كاملاً» on the wrong day, undone: yesterday incomplete again → chain broken there, offer
+// opened for the 10 before it, its shortfall carried — as if it had closed that way.
+{
+  const t = wird({ total: 100, current: 30, streak: 11, carryOver: true });
+  const out = backfillDay(t, [rec(1, 100), rec(2, 100)], endOf(1), -60)!;
+  assert.deepEqual([out.record.done, out.record.completed], [40, false]);
+  assert.deepEqual([out.target.streak, out.target.rescue, out.target.total, out.target.current], [0, { lost: 10, step: 1 }, 160, 30]);
+}
+// Add then take back the same amount → the wird as it was.
+{
+  const t = wird({ streak: 0, rescue: { lost: 6, step: 1 } });
+  const h = [rec(1, 20), rec(2, 100)];
+  const up = backfillDay(t, h, endOf(1), 80)!;
+  const down = backfillDay(up.target, [up.record, h[1]], endOf(1), -80)!;
+  assert.deepEqual([down.record.done, down.target.streak, down.target.rescue], [20, 0, { lost: 6, step: 1 }]);
+}
+// An older day lowered while a newer break's offer is open → that offer and the chain stand.
+{
+  const t = wird({ streak: 0, rescue: { lost: 3, step: 1 } });
+  const out = backfillDay(t, [rec(1, 0), rec(2, 100), rec(3, 100)], endOf(2), -50)!;
+  assert.deepEqual([out.record.completed, out.target.streak, out.target.rescue?.lost], [false, 0, 3]);
+}
+
 // Out of the window, nothing to add, or not daily → refused.
 assert.equal(backfillDay(wird({}), [rec(1, 0), ...[2, 3, 4, 5, 6, 7, 8].map((a) => rec(a, 0))], endOf(8), 100), null);
 assert.equal(backfillDay(wird({}), [rec(1, 0)], endOf(1), 0), null);

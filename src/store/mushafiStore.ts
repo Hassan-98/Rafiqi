@@ -265,7 +265,12 @@ export function quranTypeStats(
   marks: MushafiMark[],
   today: string,
   tops?: RibbonTops,
+  sessions?: readonly MushafiSession[],
 ): Record<QuranType, TypeStats> {
+  // A page a session covered that day is the session's (sessionCredit), never a khatma's read-ahead
+  // (owner 2026-12-05: a review of pp. 440–447 scored as listening — the listen ribbon stood at 408).
+  const byDay = sessions?.length ? sessionStats(sessions).byDay : undefined;
+  const inSession = (d: string, p: number) => !!byDay?.get(d)?.some((x) => x.pages.has(p));
   const out = Object.fromEntries(
     QURAN_TYPE_IDS.map((t) => [t, { type: t, pages: 0, finished: 0, running: [], days: {}, pagesOn: {} } as TypeStats]),
   ) as Record<QuranType, TypeStats>;
@@ -346,7 +351,7 @@ export function quranTypeStats(
       const ahead = Math.min(st.total + k.b, st.top + near);
       for (let p = st.top + 1; p <= ahead; p++) {
         const d = logDay(k, own, rec?._base, near, p);
-        if (d) credit(d, p);
+        if (d && !inSession(d, p)) credit(d, p);
       }
     }
   }

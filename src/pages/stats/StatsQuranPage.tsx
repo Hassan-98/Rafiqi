@@ -155,6 +155,7 @@ function QuranContent() {
   const mKhatmas = useMushafiStore((s) => s.khatmas);
   const mMarks = useMushafiStore((s) => s.marks);
   const mTops = useMushafiStore((s) => s.tops);
+  const mSessions = useMushafiStore((s) => s.sessions);
   const records = useRecords('quran');
   const [selectedDay, setSelectedDay] = useState<string | null>(null);
 
@@ -168,7 +169,7 @@ function QuranContent() {
   );
 
   // Khatma types: each at its own pace, so compared by how REGULAR you were in it, not by pages.
-  const types = useMemo(() => quranTypeStats(mDays, mKhatmas, mMarks, dateKeyOf(new Date()), mTops), [mDays, mKhatmas, mMarks, mTops]);
+  const types = useMemo(() => quranTypeStats(mDays, mKhatmas, mMarks, dateKeyOf(new Date()), mTops, mSessions), [mDays, mKhatmas, mMarks, mTops, mSessions]);
   const typeRows = (r: DateRange) =>
     QURAN_TYPE_IDS.map((ty) => {
       const d = types[ty].days;

@@ -413,7 +413,7 @@ function companionInput(now: Date): SmartPlanInput['companion'] {
 
   // «مصحفي»: each running khatma's share of today, how long each kind has stood still, kinds never tried.
   const m = useMushafiStore.getState();
-  const types = m.code ? quranTypeStats(m.days, m.khatmas, m.marks, today, m.tops) : null;
+  const types = m.code ? quranTypeStats(m.days, m.khatmas, m.marks, today, m.tops, m.sessions) : null;
   const running = types
     ? QURAN_TYPE_IDS.flatMap((ty) => types[ty].running).filter((x) => x.live && x.day >= 0 && x.day < x.days)
     : [];

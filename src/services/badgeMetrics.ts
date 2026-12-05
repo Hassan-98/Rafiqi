@@ -453,7 +453,7 @@ export function computeBadgeMetrics(s: BadgeSnapshot): BadgeMetrics {
   const pages = [...pageKeys].reduce((a, k) => a + pagesOn(k), 0);
   const quranRun = run(quranModule, now, frozenFor('quran'));
   // Khatma types each at their own pace — never summed across types.
-  const qt = quranTypeStats(s.mushafi.days, s.mushafi.khatmas, s.mushafi.marks, today, s.mushafi.tops);
+  const qt = quranTypeStats(s.mushafi.days, s.mushafi.khatmas, s.mushafi.marks, today, s.mushafi.tops, s.mushafi.sessions);
   // Sessions (مصحفي «جلسة»): listening and review add to their tracks — beyond what the khatmas counted.
   const ses = sessionStats(s.mushafi.sessions ?? []);
   const sesPages = { listen: 0, review: 0 };

@@ -170,6 +170,11 @@ assert.equal(s.end, 24);
   t2 = noteTops(t2, solo, at(1, 31), '2026-11-03');
   t2 = noteTops(t2, solo, at(1, 71), '2026-11-05');
   assert.deepEqual(quranTypeStats({ '2026-11-02': [65] }, solo, at(1, 71), '2026-11-05', t2).listen.days, { '2026-11-03': 30, '2026-11-05': 40 });
+  // Pages a review session covered aren't the listening khatma's read-ahead (owner 2026-12-05: pp. 440–447 scored as listening).
+  const p50 = PAGE_FIRST_AYAH[49];
+  const review: MushafiSession = { id: 'rv', ty: 'review', a: p50, z: PAGE_FIRST_AYAH[51] - 1, s: Date.parse('2026-11-05T09:00:00'), e: Date.parse('2026-11-05T09:20:00'), t: 1 };
+  assert.equal(quranTypeStats({ '2026-11-05': [50, 51] }, solo, at(1, 31), '2026-11-05', t2).listen.days['2026-11-05'], 2, 'without the session: read-ahead');
+  assert.equal(quranTypeStats({ '2026-11-05': [50, 51] }, solo, at(1, 31), '2026-11-05', t2, [review]).listen.days['2026-11-05'], undefined);
 }
 
 // Sessions (مصحفي «جلسة»): pages by ayat, first memorization vs review, memorized pages and ajzaa, الكهف on Friday.

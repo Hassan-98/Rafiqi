@@ -309,7 +309,8 @@ export function backfillDay(
   const mine = history.filter((h) => h.targetId === t.id).sort((a, b) => b.endedAt - a.endedAt);
   const k = mine.findIndex((h) => h.endedAt === endedAt);
   const h = mine[k];
-  if (!h || k >= BACKFILL_DAYS || !(add > 0) || t.recurrence !== 'daily') return null;
+  if (!h || k >= BACKFILL_DAYS || !add || t.recurrence !== 'daily') return null;
+  if (add < 0) return lowerDay(t, mine, k, add);
   const sum = h.done + add;
   const done = Math.min(h.goal, sum);
   const record = { ...h, done, extra: h.extra + sum - done, completed: h.completed || done >= h.goal };
@@ -335,6 +336,33 @@ export function backfillDay(
   const pooled = t.current + (t.extra ?? 0);
   const current = Math.min(total, pooled);
   return { target: settleRescue({ ...t, total, streak, rescue, current, extra: pooled - current }), record };
+}
+
+/**
+ * A wrong entry on a closed day taken back (owner 2026-12-05: «لا يمكن تعديل التسجيل الخاطئ ولا
+ * تعديل الرقم»): the نافلة goes first, then the count. A day no longer complete breaks the chain
+ * there as if it had closed that way — its shortfall carried (yesterday's), a chain of 2+ offered back.
+ * ponytail: an older day's shortfall isn't carried — the days after it closed on their own goals.
+ */
+function lowerDay(t: Target, mine: TargetPeriodRecord[], k: number, by: number): { target: Target; record: TargetPeriodRecord } {
+  const h = mine[k];
+  const v = Math.max(0, h.done + h.extra + by);
+  const done = Math.min(h.goal, v);
+  const record = { ...h, done, extra: v - done, completed: done >= h.goal };
+  let { total, streak = 0, rescue } = t;
+  if (t.carryOver && k === 0) total += h.done - done;
+  if (h.completed && !record.completed && mine.slice(0, k).every((x) => x.completed)) {
+    const lost = Math.max(0, streak - k - 1);
+    streak = Math.min(streak, k);
+    // An open offer from an older break carries on, as at a rollover; else this break opens one.
+    if (!liveRescue(t)) {
+      total -= rescue?.surcharge ?? 0;
+      rescue = lost >= 2 ? { lost, step: k + 1 } : undefined;
+    }
+  }
+  const pooled = t.current + (t.extra ?? 0);
+  const current = Math.min(total, pooled);
+  return { target: { ...t, total, streak, rescue, current, extra: pooled - current }, record };
 }
 
 /** The raised goal was just met → the lost chain joins the current one. */
@@ -484,7 +512,7 @@ interface TargetsState {
   /** Take the streak-rescue offer: raise today's goal by rescueSurcharge (any
    *  نافلة already logged today folds into the raised goal). */
   acceptRescue: (id: string) => void;
-  /** Add reps to a closed day of a daily wird (see backfillDay). */
+  /** Add reps to a closed day of a daily wird — negative takes a wrong entry back (see backfillDay). */
   logPastDay: (id: string, endedAt: number, add: number) => void;
   /** Re-arm every active target's reminders (call on app launch). */
   rescheduleAll: () => void;

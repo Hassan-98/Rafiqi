@@ -137,6 +137,15 @@ function pickKnownShape(l: Dict, r: Dict): Dict | undefined {
     if (total(l) !== total(r)) return total(r) > total(l) ? r : l;
     return toMs(r.updatedAt) > toMs(l.updatedAt) ? r : l;
   }
+  // A khatma's ribbon per day (mushafiStore `tops`): each device saw it at other hours, and
+  // «local wins» left the phone and the desktop scoring the same day differently (owner
+  // 2026-12-05). The furthest either saw that day; `_base` = where it was FIRST seen anywhere.
+  if (typeof l._base === 'number' && typeof r._base === 'number') {
+    const out: Dict = { ...r, ...l };
+    for (const [d, v] of Object.entries(r)) if (typeof v === 'number' && typeof l[d] === 'number') out[d] = Math.max(Number(l[d]), v);
+    out._base = Math.min(l._base, r._base);
+    return out;
+  }
   return undefined;
 }
 

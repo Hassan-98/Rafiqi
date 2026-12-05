@@ -128,6 +128,17 @@ async function main() {
   check('history-store settings keep the local value', q.settings.tajweedEnabled === false && q.settings.volume === 0.4, JSON.stringify(q.settings));
   check('history-store data still unions', [...q.readPages].sort().join(',') === '1,2,3', JSON.stringify(q.readPages));
 
+  // 5b) مصحفي ribbon per day: phone and desktop saw it at other hours — both must end up
+  //     with the furthest seen each day and the earliest first sight (owner 2026-12-05).
+  const tops = (rec: Record<string, number>) => JSON.stringify({ state: { tops: { k: rec } }, version: 0 });
+  const ph = tops({ _base: 200, '2026-12-04': 300, '2026-12-05': 340 });
+  const pc = tops({ _base: 167, '2026-12-03': 290, '2026-12-04': 326 });
+  const a = JSON.parse(mergeSyncedValue('myzikr:mushafi', ph, pc)).state.tops.k;
+  const b = JSON.parse(mergeSyncedValue('myzikr:mushafi', pc, ph)).state.tops.k;
+  const want = JSON.stringify({ '2026-12-03': 290, '2026-12-04': 326, '2026-12-05': 340, _base: 167 });
+  const sorted = (o: Record<string, number>) => JSON.stringify(Object.fromEntries(Object.entries(o).sort()));
+  check('ribbon tops merge the same on both devices', sorted(a) === want && sorted(b) === want, `${sorted(a)} | ${sorted(b)}`);
+
   // 6) Adhkar read on the other device must reach this device's LIVE activity
   //    log (programs/badges read it, not localStorage), and a tap still waiting
   //    on the debounced write must survive the merge.
