@@ -217,7 +217,11 @@ let guestOffUntil = 0;
  * supabase/audit/leaderboard_participants.sql). Scripts that touch the live
  * project sign up with the same mark: `signInAnonymously({ options: { data: { test: true } } })`.
  */
-const NOT_REAL = import.meta.env.DEV || (typeof navigator !== 'undefined' && navigator.webdriver === true);
+// HeadlessChrome: `--headless=new` driven over raw CDP leaves navigator.webdriver false — a screenshot
+// run of the built app joined the board as a second «حسن» (2026-12-05).
+const NOT_REAL =
+  import.meta.env.DEV ||
+  (typeof navigator !== 'undefined' && (navigator.webdriver === true || /HeadlessChrome/.test(navigator.userAgent)));
 
 /** Where a profile uploads from, for the owner's audit (supabase/audit/leaderboard_participants.sql); never shown in the app. */
 const client = () =>

@@ -69,6 +69,8 @@ export interface Target {
   /** «استعادة السلسلة» — set when a daily wird's streak breaks: today's goal
    *  +25% per missed day (for up to a week) restores it. See acceptRescue. */
   rescue?: TargetRescue;
+  /** Last past-day edit (backfillDay, ms): its chain beats «the longer chain wins» in the sync merge. */
+  edited?: number;
 
   // ── Quran scope (optional, for ayah/surah/page/juz units) ──
   quranSurah?: number;
@@ -123,6 +125,9 @@ export interface TargetPeriodRecord {
   /** Reps toward a rescue surcharge (beyond `goal`, not نافلة) — they still earn points. */
   rescued?: number;
   completed: boolean;
+  /** Set by a past-day edit (backfillDay, ms): the newest edit beats «more worship wins»
+   *  in every merge — a wrong entry taken back must stay taken back. */
+  edited?: number;
 }
 
 /** Cap so years of periods can't bloat storage (≈ a year of daily awrad). */
@@ -313,7 +318,7 @@ export function backfillDay(
   if (add < 0) return lowerDay(t, mine, k, add);
   const sum = h.done + add;
   const done = Math.min(h.goal, sum);
-  const record = { ...h, done, extra: h.extra + sum - done, completed: h.completed || done >= h.goal };
+  const record = { ...h, done, extra: h.extra + sum - done, completed: h.completed || done >= h.goal, edited: Date.now() };
   let { total, streak = 0, rescue } = t;
   if (t.carryOver) total -= Math.min(done - h.done, carriedOf(t));
   if (!h.completed && record.completed && mine.slice(0, k).every((x) => x.completed)) {
@@ -335,7 +340,7 @@ export function backfillDay(
   }
   const pooled = t.current + (t.extra ?? 0);
   const current = Math.min(total, pooled);
-  return { target: settleRescue({ ...t, total, streak, rescue, current, extra: pooled - current }), record };
+  return { target: settleRescue({ ...t, total, streak, rescue, current, extra: pooled - current, edited: record.edited }), record };
 }
 
 /**
@@ -348,7 +353,7 @@ function lowerDay(t: Target, mine: TargetPeriodRecord[], k: number, by: number):
   const h = mine[k];
   const v = Math.max(0, h.done + h.extra + by);
   const done = Math.min(h.goal, v);
-  const record = { ...h, done, extra: v - done, completed: done >= h.goal };
+  const record = { ...h, done, extra: v - done, completed: done >= h.goal, edited: Date.now() };
   let { total, streak = 0, rescue } = t;
   if (t.carryOver && k === 0) total += h.done - done;
   if (h.completed && !record.completed && mine.slice(0, k).every((x) => x.completed)) {
@@ -362,7 +367,7 @@ function lowerDay(t: Target, mine: TargetPeriodRecord[], k: number, by: number):
   }
   const pooled = t.current + (t.extra ?? 0);
   const current = Math.min(total, pooled);
-  return { target: { ...t, total, streak, rescue, current, extra: pooled - current }, record };
+  return { target: { ...t, total, streak, rescue, current, extra: pooled - current, edited: record.edited }, record };
 }
 
 /** The raised goal was just met → the lost chain joins the current one. */

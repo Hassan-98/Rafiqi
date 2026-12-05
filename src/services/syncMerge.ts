@@ -111,9 +111,20 @@ function pickKnownShape(l: Dict, r: Dict): Dict | undefined {
   // Target (ورد) — a completed copy beats an in-progress one; otherwise the
   // side with more progress (the period's count + its نافلة) wins.
   if (typeof l.current === 'number' && typeof l.total === 'number' && 'createdAt' in l && typeof r.current === 'number') {
+    const work = (x: Dict) => Number(x.current) + Number(x.extra ?? 0);
+    // A past-day edit (`edited`) changed the chain on purpose (a wrong entry taken back):
+    // the newest edit's frame — streak, offer, goal — with the most progress either side holds today.
+    const el = toMs(l.edited);
+    const er = toMs(r.edited);
+    if (l.deadline === r.deadline && el !== er) {
+      const frame = er > el ? r : l;
+      const pooled = Math.max(work(l), work(r));
+      const current = Math.min(Number(frame.total), pooled);
+      const completedAt = current >= Number(frame.total) ? (frame.completedAt ?? l.completedAt ?? r.completedAt) : undefined;
+      return { ...frame, current, extra: pooled - current, completedAt };
+    }
     if (l.completedAt && !r.completedAt) return l;
     if (r.completedAt && !l.completedAt) return r;
-    const work = (x: Dict) => Number(x.current) + Number(x.extra ?? 0);
     const sl = Number(l.streak ?? 0);
     const sr = Number(r.streak ?? 0);
     // The same open period, different chains: a stale device closed a day it
@@ -156,6 +167,7 @@ interface Period {
   extra?: number;
   rescued?: number;
   completed?: boolean;
+  edited?: number;
 }
 const isPeriod = (x: unknown): x is Period =>
   isPlainObject(x) && typeof x.targetId === 'string' && typeof x.endedAt === 'number';
@@ -172,7 +184,12 @@ export function mergePeriods<T extends Period>(...lists: T[][]): T[] {
   for (const p of lists.flat()) {
     const k = `${p.targetId}|${p.endedAt}`;
     const prev = by.get(k);
-    by.set(k, prev ? { ...(periodWork(p) > periodWork(prev) ? p : prev), completed: !!(p.completed || prev.completed) } : p);
+    // A past-day edit stands as made — lowered too (owner 2026-12-05: a wrong entry taken back came back).
+    const pe = p.edited ?? 0;
+    const qe = prev?.edited ?? 0;
+    if (!prev) by.set(k, p);
+    else if (pe !== qe) by.set(k, pe > qe ? p : prev);
+    else by.set(k, { ...(periodWork(p) > periodWork(prev) ? p : prev), completed: !!(p.completed || prev.completed) });
   }
   return [...by.values()].sort((a, b) => b.endedAt - a.endedAt);
 }

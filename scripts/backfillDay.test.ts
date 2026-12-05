@@ -116,6 +116,32 @@ const wird = (p: Partial<Target>): Target => ({
   assert.deepEqual([out.record.completed, out.target.streak, out.target.rescue?.lost], [false, 0, 3]);
 }
 
+// Through the store, lowered: the record really goes down — «more worship wins» kept the
+// old copy, and the phantom-break heal then gave the chain back (owner 2026-12-05).
+{
+  useTargetsStore.setState({ targets: [wird({ streak: 6 })], history: [{ ...rec(1, 100), extra: 100 }, rec(2, 100)] });
+  useTargetsStore.getState().logPastDay('w', endOf(1), -150);
+  useTargetsStore.getState().rescheduleAll();
+  const s2 = useTargetsStore.getState();
+  const y2 = s2.history.filter((h) => h.endedAt === endOf(1));
+  assert.deepEqual([y2.length, y2[0].done, y2[0].extra, y2[0].completed], [1, 50, 0, false]);
+  assert.deepEqual([s2.targets[0].streak, s2.targets[0].rescue], [0, { lost: 5, step: 1 }]);
+}
+// …and the other device's higher copy doesn't bring it back through the sync merge.
+{
+  const { mergePeriods, mergeSyncedValue } = await import('@/services/syncMerge');
+  const lowered = { ...rec(1, 50), edited: Date.now() };
+  assert.equal(mergePeriods([rec(1, 100)], [lowered])[0].done, 50);
+  assert.equal(mergePeriods([lowered], [{ ...rec(1, 100), extra: 900 }])[0].done, 50);
+  const env = (t: Target) => JSON.stringify({ state: { targets: [t] }, version: 1 });
+  const phone = wird({ streak: 0, rescue: { lost: 5, step: 1 }, edited: Date.now(), current: 10 });
+  const desk = wird({ streak: 6, current: 40 });
+  for (const [a, b] of [[phone, desk], [desk, phone]]) {
+    const m = JSON.parse(mergeSyncedValue('myzikr:targets', env(a), env(b))).state.targets[0];
+    assert.deepEqual([m.streak, m.rescue, m.current], [0, { lost: 5, step: 1 }, 40]);
+  }
+}
+
 // Out of the window, nothing to add, or not daily → refused.
 assert.equal(backfillDay(wird({}), [rec(1, 0), ...[2, 3, 4, 5, 6, 7, 8].map((a) => rec(a, 0))], endOf(8), 100), null);
 assert.equal(backfillDay(wird({}), [rec(1, 0)], endOf(1), 0), null);
