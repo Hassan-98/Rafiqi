@@ -141,11 +141,11 @@ export function HomePage() {
       {/* ── A broken streak still inside its week: the recovery offer ── */}
       <StreakRescueCard />
 
+      {/* ── «حلقات العلم»: only when a lesson waits, a series is nearly done, or a session is later today (owner: above the badges) ── */}
+      <CirclesHomeCard />
+
       {/* ── Badges: level, today's combined-day challenge, the closest badge (owner: above the Sunnah) ── */}
       <BadgesHomeCard />
-
-      {/* ── «حلقات العلم»: only when a lesson waits, a series is nearly done, or a session is later today ── */}
-      <CirclesHomeCard />
 
       {/* ── The Sunnah up front (owner request): hadith of the day + the library ── */}
       <section className="flex flex-col gap-2.5">
