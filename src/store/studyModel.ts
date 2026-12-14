@@ -759,12 +759,34 @@ export interface PlannedNotif {
   deepLinkPath: string;
   soundKey?: import('@/services/notifications/sounds').SoundKey;
   fullScreen?: boolean;
+  /** Its first fire waits past the companion's horizon (see `handedOffset`): re-arm whenever that moves. */
+  handed?: boolean;
 }
+
+/** «رفيقك اليومي» plans one-shots for today and the next two days: lessons starting before this are its to remind. */
+export const companionHorizon = (now: number): number => atTime(addDays(new Date(now), 3), '00:00').getTime();
+
+const offsetsOf = (c: StudyCircle) => [...new Set(c.reminderOffsets)].filter((o) => o >= 0 && o <= 1440);
+
+/**
+ * The circle's own reminder the smart «قبل الدرس» takes over (its earliest, in minutes before
+ * the start), or null when the companion doesn't remind this circle: live, active, reminders on.
+ */
+export function handedOffset(c: StudyCircle): number | null {
+  const o = offsetsOf(c);
+  return c.status === 'active' && c.format === 'live' && c.remindersEnabled ? Math.max(0, ...o) : null;
+}
+
+/**
+ * Minutes before a live lesson its smart reminder comes: time to get there in person, to
+ * settle in online — and never later than the circle's own earliest reminder it replaces.
+ */
+export const lessonLead = (c: StudyCircle): number => Math.max(c.platform === 'inperson' ? 60 : 20, ...offsetsOf(c));
 
 export const circleLink = (id: string) => `/#/study/circle/${id}`;
 export const taskLink = (id: string) => `/#/study?tab=tasks&task=${id}`;
 
-function circleNotifs(c: StudyCircle, now: number): PlannedNotif[] {
+function circleNotifs(c: StudyCircle, now: number, smartBefore: boolean): PlannedNotif[] {
   if (c.status !== 'active') return [];
   const out: PlannedNotif[] = [];
   const title = `📚 ${c.title}${c.teacher ? ` · ${c.teacher}` : ''}`;
@@ -783,24 +805,29 @@ function circleNotifs(c: StudyCircle, now: number): PlannedNotif[] {
       : `${c.format === 'channel' ? 'حان موعد متابعة' : 'بدأ الآن درس'} «${c.title}» ${where}`.trim();
 
   if (c.remindersEnabled) {
-    const offsets = [...new Set(c.reminderOffsets)].filter((o) => o >= 0 && o <= 1440);
+    const offsets = offsetsOf(c);
+    // While the companion plans (the «حلقات العلم» switch on), its richer «قبل الدرس» stands in for
+    // the earliest of these up to its horizon; past it (the app unopened for days) this one fires again.
+    const handed = smartBefore ? handedOffset(c) : null;
+    const horizon = companionHorizon(now);
     c.slots.forEach((slot, i) => {
       for (const o of offsets) {
         // First fire ≥ now: the slot start that is at least `o` minutes away.
-        const start = nextSlotStart(slot, now + o * 60000);
+        const start = nextSlotStart(slot, o === handed ? Math.max(now + o * 60000, horizon) : now + o * 60000);
         out.push({
           ...base,
           id: `myzikr_study_${c.id}_${i}_${o}`,
           body: `${phrase(o)} · ${clockAr(slot.time)}`,
           at: start - o * 60000,
           repeat: 'weekly',
+          ...(o === handed ? { handed: true } : null),
         });
       }
     });
     for (const s of c.sessions) {
       for (const o of offsets) {
         const at = s.at - o * 60000;
-        if (at <= now) continue;
+        if (at <= now || (o === handed && s.at < horizon)) continue;
         out.push({ ...base, id: `myzikr_study_${c.id}_x${s.id}_${o}`, body: phrase(o), at, repeat: 'none' });
       }
     }
@@ -904,11 +931,15 @@ function taskNotifs(t: Task, now: number, circleTitle?: string): PlannedNotif[] 
   return out;
 }
 
-/** Everything «العلم والمهام» wants armed right now. Pure — the sync diffs it. */
-export function planStudyReminders(circles: StudyCircle[], tasks: Task[], now: number): PlannedNotif[] {
+/**
+ * Everything «العلم والمهام» wants armed right now. Pure — the sync diffs it.
+ * `smartBefore`: the companion reminds live lessons before they start (circlesNudge), so each
+ * circle's earliest own reminder waits past its horizon.
+ */
+export function planStudyReminders(circles: StudyCircle[], tasks: Task[], now: number, smartBefore = false): PlannedNotif[] {
   const titles = new Map(circles.map((c) => [c.id, c.title]));
   return [
-    ...circles.flatMap((c) => circleNotifs(c, now)),
+    ...circles.flatMap((c) => circleNotifs(c, now, smartBefore)),
     ...tasks.flatMap((t) => taskNotifs(t, now, t.circleId ? titles.get(t.circleId) : undefined)),
   ];
 }

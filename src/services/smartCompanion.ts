@@ -310,7 +310,7 @@ const PRIORITY: Record<CompanionKind, number> = {
   suggest: 9,
 };
 /** A source nudge's priority by the weight it declares. */
-const PLUGIN_PRIORITY = { fard: 1.8, sunnah: 3, extra: 6.5 } as const;
+const PLUGIN_PRIORITY = { appointment: 0.9, fard: 1.8, sunnah: 3, extra: 6.5 } as const;
 /** Bound to a prayer's own time (or a fast the user intends): outside the daily cap. */
 const UNCAPPED = new Set<CompanionKind>(['pray', 'late', 'suhoor']);
 /** Nudges per day besides the prayer checks. */

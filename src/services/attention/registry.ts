@@ -46,8 +46,12 @@ export interface CompanionCandidate {
   latest?: Date;
   /** In-app route opened on tap, e.g. '/silat'. */
   to: string;
-  /** Delivery priority: fard ≈ a prayer check, sunnah ≈ adhkar, extra (default) ≈ awrad. */
-  weight?: 'fard' | 'sunnah' | 'extra';
+  /**
+   * Delivery priority: fard ≈ a prayer check, sunnah ≈ adhkar, extra (default) ≈ awrad.
+   * appointment = bound to a time the user set (a lesson): placed first so it keeps its
+   * minute, and the rest keep their distance from it.
+   */
+  weight?: 'appointment' | 'fard' | 'sunnah' | 'extra';
   /** Allowed inside quiet hours (only for something bound to its own time). */
   quietOk?: boolean;
   /** Shown in settings when it is eased off: «خفّفتُ تذكير <label>» (default: the title). */

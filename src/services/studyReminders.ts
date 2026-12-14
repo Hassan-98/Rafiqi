@@ -1,4 +1,6 @@
 import { notificationService } from '@/services/NotificationService';
+import { useEngagementStore } from '@/store/engagementStore';
+import { useNotificationStore } from '@/store/notificationStore';
 import { useStudyStore } from '@/store/studyStore';
 import { useTasksStore } from '@/store/tasksStore';
 import { planStudyReminders, type PlannedNotif } from '@/store/studyModel';
@@ -46,16 +48,17 @@ function save(m: Record<string, Armed>): void {
   }
 }
 
-/** Repeating notifs keep a stable signature as their next fire rolls forward. */
+/** Repeating notifs keep a stable signature as their next fire rolls forward (a handed one moves with the horizon). */
 function signature(p: PlannedNotif): string {
   const d = new Date(p.at);
-  const when = p.repeat === 'none' ? p.at : `${p.repeat}:${p.repeat === 'weekly' ? d.getDay() : ''}:${d.getHours()}:${d.getMinutes()}`;
+  const when = p.repeat === 'none' || p.handed ? p.at : `${p.repeat}:${p.repeat === 'weekly' ? d.getDay() : ''}:${d.getHours()}:${d.getMinutes()}`;
   return JSON.stringify([p.title, p.body, when, p.soundKey, p.fullScreen ?? false, p.deepLinkPath]);
 }
 
 async function run(force: boolean): Promise<void> {
   const now = Date.now();
-  const plan = planStudyReminders(useStudyStore.getState().circles, useTasksStore.getState().tasks, now);
+  const smartBefore = useNotificationStore.getState().smart?.study !== false;
+  const plan = planStudyReminders(useStudyStore.getState().circles, useTasksStore.getState().tasks, now, smartBefore);
   const prev = load();
   const next: Record<string, Armed> = {};
   const wanted = new Set(plan.map((p) => p.id));
@@ -114,6 +117,12 @@ export function rescheduleAllStudy(): Promise<void> {
     };
     useStudyStore.subscribe(soon);
     useTasksStore.subscribe(soon);
+    // The companion's «قبل الدرس» covers lessons up to its horizon: follow each plan it commits
+    // (the horizon moves a day at a time) and its «حلقات العلم» switch.
+    useEngagementStore.subscribe(soon);
+    useNotificationStore.subscribe((s, prev) => {
+      if (s.smart?.study !== prev.smart?.study) soon();
+    });
   }
   return enqueue(true);
 }

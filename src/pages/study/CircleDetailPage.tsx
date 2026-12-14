@@ -340,8 +340,9 @@ function Detail({ c }: { c: StudyCircle }) {
   // A single recorded lesson has no lesson table — its progress lives in the hero.
   const hasSeries = (c.format === 'series' && !isSingleLesson(c)) || (c.episodes?.length ?? 0) > 1;
   const [progress, setProgress] = useState<{ n?: number; full?: boolean } | null>(null);
-  // Deep links from «رفيقك اليومي»: ?tab=notes (a note to recall), ?log=<id> (write that lesson's «ثمرة»).
-  const [params] = useSearchParams();
+  // Deep links from «رفيقك اليومي»: ?tab=notes (a note to recall), ?log=<id> (write that lesson's «ثمرة»),
+  // ?join=1 (its «قبل الدرس»: open the lesson's link — one tap from the notification).
+  const [params, setParams] = useSearchParams();
   const asked = params.get('tab');
   const [tab, setTab] = useState<DetailTab>(asked === 'notes' || asked === 'schedule' || asked === 'tasks' ? asked : hasSeries ? 'lessons' : 'notes');
   const askedLog = params.get('log');
@@ -351,6 +352,17 @@ function Detail({ c }: { c: StudyCircle }) {
     // Only on arrival: the sheet closes like any other.
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [askedLog]);
+  const join = params.get('join');
+  useEffect(() => {
+    if (join !== '1') return;
+    void openLink(c.link);
+    // Once: back / a re-render must not open it again.
+    setParams((p) => {
+      p.delete('join');
+      return p;
+    }, { replace: true });
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [join]);
 
   const tabs: { value: DetailTab; label: string }[] = [
     ...(hasSeries ? [{ value: 'lessons' as const, label: 'الدروس' }] : []),

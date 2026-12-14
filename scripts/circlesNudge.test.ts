@@ -10,7 +10,7 @@ import assert from 'node:assert/strict';
 import {
   circleActed, circleAttention, circleHomeFocus, circleNudges, circleRhythm, quietDays, sessionsOn,
 } from '@/services/circlesNudge';
-import { atTime, dayKey, parseKey, shiftKey, type LessonLog, type StudyCircle } from '@/store/studyModel';
+import { atTime, companionHorizon, dayKey, parseKey, planStudyReminders, shiftKey, type LessonLog, type StudyCircle } from '@/store/studyModel';
 
 let checks = 0;
 const ok = (cond: unknown, msg: string) => {
@@ -143,6 +143,61 @@ const noTimes = () => null;
   ok(circleActed([moved], slot, new Date(resume!.at.getTime() + 7_200_000)) === true, 'acted: progress within a day');
   ok(circleActed([quiet], slot, new Date(resume!.at.getTime() + 25 * 3_600_000)) === false, 'acted: a day passed without progress');
   ok(circleActed([rc], { key: 'recall', at: new Date(now) }, new Date(now)) === null, 'acted: a recall is never judged');
+}
+
+// ── «قبل الدرس»: lead by platform, never later than the circle's own, replaces its earliest ──
+{
+  const wd = parseKey(today).getDay();
+  const DAY = 86_400_000;
+  const live = (over: Partial<StudyCircle>) => circle({ format: 'live', slots: [{ weekday: wd, time: '20:00' }], ...over });
+  const before = (c: StudyCircle, t = now) => circleNudges([c], new Date(t), noTimes).filter((x) => x.key.startsWith('before_'));
+
+  const online = live({ platform: 'zoom', link: 'https://zoom.us/j/1', reminderOffsets: [15] });
+  const [b] = before(online);
+  ok(b && b.key === `before_${online.id}_s0` && b.at.getTime() === at(today, '19:40'), `online: 20 min before (got ${b?.at.toString()})`);
+  ok(b.weight === 'appointment' && b.quietOk && b.latest!.getTime() === at(today, '20:00'), 'placed first, past quiet hours, never after the start');
+  ok(b.to === `/study/circle/${online.id}?join=1` && b.title.includes('الساعة ٨:٠٠ م'), `one tap opens the link; the time in the title (${b.title})`);
+  ok(before(live({ platform: 'inperson' }))[0]?.at.getTime() === at(today, '19:00'), 'in person: an hour before (to get there)');
+  ok(before(live({ reminderOffsets: [45, 10] }))[0]?.at.getTime() === at(today, '19:15'), 'never later than the circle’s own earliest reminder');
+  ok(before(online, at(today, '19:50'))[0]?.at.getTime() === at(today, '19:52'), 'added / opened ten minutes before → now');
+  ok(!before(online, at(today, '19:58')).length, 'about to start → none');
+
+  // Which lesson, a line to get ready, the last lesson's fruit.
+  const counted = live({
+    platform: 'inperson',
+    totalLessons: 20,
+    log: [4, 3, 2, 1].map((n) => log(shiftKey(today, -7 * (5 - n)), { n, status: 'attended', ...(n === 4 ? { notes: 'الإخلاص قبل العمل' } : {}) })),
+  });
+  const cb = before(counted)[0];
+  ok(cb.body.includes('حضورياً، الدرس ٥ من ٢٠') && cb.body.includes('اخرج مبكراً') && cb.body.includes('الإخلاص قبل العمل'), `content: lesson n of N, get ready, last fruit (${cb.body})`);
+  const one = circle({ format: 'live', sessions: [{ id: 'q1', at: at(shiftKey(today, 1), '10:00'), title: 'باب الطهارة' }] });
+  const ob = before(one)[0];
+  ok(ob?.key === `before_${one.id}_xq1` && ob.body.includes('«باب الطهارة»') && dayKey(ob.at) === shiftKey(today, 1), 'a one-off: its own title, keyed by session (dateless)');
+
+  // Pointless → skipped.
+  ok(!before({ ...online, log: [log(today, { status: 'attended', date: at(today, '17:00') })] }).length, 'already marked attended → none');
+  ok(!before({ ...online, status: 'paused' }).length && !before({ ...online, status: 'done' }).length, 'paused / finished → none');
+  ok(!before({ ...online, remindersEnabled: false }).length, 'its reminders off → none (the user said no)');
+  ok(!before(circle({ slots: [{ weekday: wd, time: '20:00' }] })).length, 'a recorded series’ watch time is no lesson → none');
+  ok(circleActed([online], { key: b.key, at: b.at }, new Date(now + 2 * DAY)) === null, 'acted: never judged (never eased off)');
+
+  // Dedupe with the circle's own reminders: the earliest waits past the horizon, the rest stay.
+  const both = live({ reminderOffsets: [10, 0] });
+  const own = (smart: boolean) => planStudyReminders([both], [], now, smart);
+  const early = (smart: boolean) => own(smart).find((p) => p.id === `myzikr_study_${both.id}_0_10`)!;
+  ok(early(false).at === at(today, '19:50') && !early(false).handed, 'companion off: the own 10-min reminder fires today');
+  ok(early(true).at === at(shiftKey(today, 7), '19:50') && early(true).handed, 'companion on: it waits for the first lesson past the horizon');
+  ok(own(true).find((p) => p.id === `myzikr_study_${both.id}_0_0`)!.at === at(today, '20:00'), '«عند البدء» stays the user’s');
+  // Every lesson of the week: exactly one of the two reminds it (the companion's ends where the own one begins).
+  const H = companionHorizon(now);
+  for (let d = 0; d < 7; d++) {
+    const key = shiftKey(today, d);
+    const c = circle({ format: 'live', platform: 'inperson', slots: [{ weekday: parseKey(key).getDay(), time: '00:30' }], reminderOffsets: [10] });
+    const start = at(key, '00:30') > now ? at(key, '00:30') : at(shiftKey(key, 7), '00:30');
+    const smart = before(c).length;
+    const firstOwn = planStudyReminders([c], [], now, true)[0].at + 10 * 60_000;
+    ok(smart + (firstOwn === start ? 1 : 0) === 1 && (start < H) === (smart === 1), `${key} 00:30: reminded once (smart ${smart}, own from ${new Date(firstOwn).toString().slice(0, 21)})`);
+  }
 }
 
 console.log(`circlesNudge: ${checks} checks passed`);

@@ -4,13 +4,14 @@
  *  circleRhythm     the last seven days studied, this week's minutes and lessons, weeks in a row.
  *  circleHomeFocus  the one thing Home's card shows (null: nothing worth a card).
  *  circleAttention  «يحتاج انتباهك»: a lesson live now or within the hour; «هل حضرت؟» after one.
- *  circleNudges     «رفيقك اليومي» candidates for today + 2 days: «هل حضرت؟» after a live
- *                   lesson, a series one or two lessons from done, a series quiet longer than
- *                   the user's own rhythm (at the hour they usually study), today's «ثمرة»,
- *                   and a note from a week / a month ago to recall.
+ *  circleNudges     «رفيقك اليومي» candidates for today + 2 days: «قبل الدرس» before a live
+ *                   lesson, «هل حضرت؟» after it, a series one or two lessons from done, a series
+ *                   quiet longer than the user's own rhythm (at the hour they usually study),
+ *                   today's «ثمرة», and a note from a week / a month ago to recall.
  *  circleActed      did the user act on a delivered nudge.
  *
- * The timed «يبدأ الدرس بعد…» reminders stay the circle's own (studyModel.planStudyReminders).
+ * «قبل الدرس» stands in for the circle's earliest own timed reminder up to the companion's
+ * horizon (studyModel.handedOffset / companionHorizon); the rest of its reminders stay its own.
  */
 import { differenceInCalendarDays } from 'date-fns';
 import type { AttentionItem, DayTimes } from '@/services/dayAttention';
@@ -18,8 +19,8 @@ import type { CompanionCandidate } from '@/services/attention/registry';
 import type { SnapshotEvent } from '@/services/insightsEngine';
 import { usualMinute } from '@/services/attention/learning';
 import {
-  atTime, dayKey, durationAr, inAr, lessonList, lessonsDone, parseKey, platformPhrase, shiftKey, upNext,
-  type LessonLog, type StudyCircle,
+  atTime, clockAr, dayKey, durationAr, handedOffset, inAr, lessonLead, lessonList, lessonsDone, nextLessonN, parseKey,
+  platformPhrase, shiftKey, upNext, type LessonLog, type StudyCircle,
 } from '@/store/studyModel';
 import { toArabicDigits as ar } from '@/utils/arabicFormat';
 
@@ -81,16 +82,16 @@ export function usualStudyMinute(circles: readonly StudyCircle[], now: Date): nu
   return usualMinute(events, () => true, now, false, 30);
 }
 
-/** The circle's sessions (weekly slots and one-offs) that start on day `key`, earliest first. */
-export function sessionsOn(c: StudyCircle, key: string): { at: number; endAt: number }[] {
+/** The circle's sessions (weekly slots and one-offs) that start on day `key`, earliest first. `ref`: s<slot> | x<session id>. */
+export function sessionsOn(c: StudyCircle, key: string): { at: number; endAt: number; ref: string; title?: string }[] {
   const day = parseKey(key);
-  const out: { at: number; endAt: number }[] = [];
-  for (const s of c.slots) {
-    if (s.weekday !== day.getDay()) continue;
+  const out: { at: number; endAt: number; ref: string; title?: string }[] = [];
+  c.slots.forEach((s, i) => {
+    if (s.weekday !== day.getDay()) return;
     const at = atTime(day, s.time).getTime();
-    out.push({ at, endAt: at + (s.durationMin ?? 60) * MIN });
-  }
-  for (const s of c.sessions) if (dayKey(s.at) === key) out.push({ at: s.at, endAt: s.at + (s.durationMin ?? 60) * MIN });
+    out.push({ at, endAt: at + (s.durationMin ?? 60) * MIN, ref: `s${i}` });
+  });
+  for (const s of c.sessions) if (dayKey(s.at) === key) out.push({ at: s.at, endAt: s.at + (s.durationMin ?? 60) * MIN, ref: `x${s.id}`, title: s.title });
   return out.sort((a, b) => a.at - b.at);
 }
 
@@ -233,8 +234,41 @@ const short = (s: string, n: number) => (s.length > n ? `${s.slice(0, n - 1).tri
 const lessonLine = (n: number, title?: string, durationMin?: number) =>
   `الدرس ${ar(n)}${title ? ` «${short(title, 48)}»` : ''}${durationMin ? `، ${durationAr(durationMin)}` : ''}`;
 
-/** At most this many circle nudges a day (the companion's own cap still applies). */
+/** At most this many circle nudges a day besides «قبل الدرس» (the companion's own cap still applies). */
 const PER_DAY = 3;
+
+/**
+ * «قبل الدرس»: when and where, which lesson (a one-off's title, or «الدرس n من N» when the
+ * circle counts them), a line to get ready, and the last lesson's fruit — or, every other day, a text.
+ */
+function beforeLesson(c: StudyCircle, s: { at: number; ref: string; title?: string }, at: number, seed: number): CompanionCandidate {
+  const n = nextLessonN(c);
+  const ep = c.episodes?.[n - 1];
+  const which = s.title
+    ? `«${short(s.title, 48)}»`
+    : c.totalLessons || ep || c.log.some((l) => l.n)
+      ? `الدرس ${ar(n)}${c.totalLessons ? ` من ${ar(c.totalLessons)}` : ''}${ep?.title ? ` «${short(ep.title, 48)}»` : ''}`
+      : '';
+  const ready =
+    c.platform === 'inperson'
+      ? 'جدّد نيّتك، وخذ دفترك، واخرج مبكراً لتدرك أوّله'
+      : `جدّد نيّتك، وجهّز دفترك${c.link ? '، وادخل قبل البدء بدقائق' : ''}`;
+  const fruit = c.log.filter(finished).sort((a, b) => b.date - a.date)[0]?.notes?.trim();
+  const tail = fruit ? `ومن الدرس الماضي: ${short(fruit, 90)}` : seed % 2 === 0 ? quoted(knowledgeText(dayKey(s.at))) : '';
+  return {
+    key: `before_${c.id}_${s.ref}`,
+    title: `درسك «${short(c.title, 40)}» ${dayKey(at) === dayKey(s.at) ? '' : 'غداً '}الساعة ${clockAr(s.at)}`,
+    body: [[platformPhrase(c.platform), which].filter(Boolean).join('، '), ready, tail].filter(Boolean).join('. '),
+    at: new Date(at),
+    // Never after the start; bound to the user's own time, so quiet hours don't hold it.
+    latest: new Date(s.at),
+    quietOk: true,
+    weight: 'appointment',
+    // One tap: the circle opens its link (Zoom / Telegram…) on arrival.
+    to: `/study/circle/${c.id}${c.link ? '?join=1' : ''}`,
+    label: 'قبل الدرس',
+  };
+}
 
 /**
  * Candidates for today and the next two days. `timesOf` gives the prayer times
@@ -255,6 +289,16 @@ export function circleNudges(circles: readonly StudyCircle[], nowD: Date, timesO
     const seed = Math.floor(day.getTime() / 86_400_000);
     const ahead = (at: number) => at > now + 5 * MIN;
     const list: CompanionCandidate[] = [];
+
+    // 0) «قبل الدرس» — each live lesson not yet answered, `lessonLead` before it (one about to
+    //    start still gets it now). It replaces the circle's own earliest reminder: outside the three.
+    for (const c of active) {
+      if (handedOffset(c) == null || answered(c, key)) continue;
+      for (const s of sessionsOn(c, key)) {
+        if (s.at - now < 3 * MIN) continue;
+        out.push(beforeLesson(c, s, Math.max(s.at - lessonLead(c) * MIN, now + 2 * MIN), seed));
+      }
+    }
 
     // 1) «هل حضرت؟» — after the day's last session of a live circle with its reminders on.
     for (const c of active) {
@@ -367,7 +411,8 @@ export function circleNudges(circles: readonly StudyCircle[], nowD: Date, timesO
 export function circleActed(circles: readonly StudyCircle[], slot: { key: string; at: Date }, nowD: Date): boolean | null {
   const [kind, id] = slot.key.split('_');
   const c = circles.find((x) => x.id === id);
-  if (!c || kind === 'recall') return null;
+  // A lesson reminder is never eased off: it stands in for one the user set.
+  if (!c || kind === 'recall' || kind === 'before') return null;
   const at = slot.at.getTime();
   const k = dayKey(at);
   const over = dayKey(nowD) > k;

@@ -613,6 +613,8 @@ export function startSmartNotificationSync(debounceMs = 1500): () => void {
     watch(useNotificationStore, (s) => s.smart),
     watch(useNotificationStore, (s) => s.configs),
     watch(useActivityLogStore, (s) => s.events),
+    // «حلقات العلم»: a lesson added, moved or logged re-times its «قبل الدرس» / «هل حضرت؟».
+    watch(useStudyStore, (s) => s.circles),
     watch(useTargetsStore, (s) => s.targets),
     watch(useAttentionStore, (s) => s.muted),
     watch(useAttentionStore, (s) => s.fastIntent),
