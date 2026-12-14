@@ -18,7 +18,7 @@ import {
 import { dayKey, parseKey, shiftKey } from '@/store/studyModel';
 import {
   CHANNELS, CONTACT, CONTACT_GROUPS, CONTINUING_DEEDS, DECEASED_TYPES, LIVING_TYPES, MESSAGE_TEMPLATES, RELATIONS, TYPE_TEXT,
-  closenessOf, groupOf, isContact, isFemaleRelation, relationLabel, relationsFor, typeLabel, type ContactType,
+  closenessOf, gatheringPoints, groupOf, isContact, isFemaleRelation, pointsFor, relationLabel, relationsFor, typeLabel, type ContactType,
 } from '@/data/silatContent';
 
 const TODAY = '2026-11-17'; // a Tuesday
@@ -146,28 +146,30 @@ const entry = (personId: string, type: ContactType, day: string, h = 10): SilatE
     entry('dad', 'sadaqah', TODAY),
     entry('mom', 'visit', '2026-11-16'), // another day
   ];
+  // × closeness (2026-12-14): parents 100%, a brother 83% (a call 4 → 3)
   const r = silatPointsOn(es, [mom, bro, dad], TODAY);
-  assert.equal(r.points, 8 + 4 + 4 + 1 + 5);
+  assert.equal(r.points, 8 + 4 + 3 + 1 + 5);
   assert.deepEqual(r.lines[0], { label: 'زيارة', points: 8 });
-  assert.ok(r.lines.some((l) => l.label === 'اتصال ×٢' && l.points === 8));
+  assert.ok(r.lines.some((l) => l.label === 'اتصال ×٢' && l.points === 7));
   // deleted people earn nothing
-  assert.equal(silatPointsOn(es, [{ ...mom, deletedAt: 1 }, bro, dad], TODAY).points, 4 + 1 + 5);
+  assert.equal(silatPointsOn(es, [{ ...mom, deletedAt: 1 }, bro, dad], TODAY).points, 3 + 1 + 5);
 
   // reconciliation: the first contact after the estrangement (not the du'a) earns +15, once
   const cousin = person('cousin', 'cousin', 30, '2026-10-01', { repair: { since: at('2026-11-10') } });
   const rep = [entry('cousin', 'call', '2026-11-01'), entry('cousin', 'dua', '2026-11-12'), entry('cousin', 'message', '2026-11-15'), entry('cousin', 'call', TODAY)];
   assert.equal(reconcileEntry(cousin, rep)?.day, '2026-11-15');
-  assert.equal(silatPointsOn(rep, [cousin], '2026-11-15').points, 2 + 15);
-  assert.equal(silatPointsOn(rep, [cousin], TODAY).points, 4);
+  // a cousin is 50%: a message 2 → 1, a call 4 → 2; the reconciliation bonus is flat
+  assert.equal(silatPointsOn(rep, [cousin], '2026-11-15').points, 1 + 15);
+  assert.equal(silatPointsOn(rep, [cousin], TODAY).points, 2);
   assert.deepEqual(repairSteps(cousin, rep), [true, true, true, false]);
 
   // the day's ceiling
-  const many = Array.from({ length: 12 }, (_, i) => person(`p${i}`, 'cousin', 30));
+  const many = Array.from({ length: 20 }, (_, i) => person(`p${i}`, 'cousin', 30));
   const big = silatPointsOn(many.map((p) => entry(p.id, 'visit', TODAY)), many, TODAY);
   assert.equal(big.points, 60);
   assert.equal(big.lines.reduce((n, l) => n + l.points, 0), 60);
 
-  // «اجتماع عائلي»: parents 5, uncles/aunts 4, siblings 3, everyone else 1 — once per person a day, and it keeps their rhythm
+  // «اجتماع عائلي»: 6 × closeness — parents 6, siblings 5, uncles/aunts and in-laws 4, cousins 3, the rest 2 — once per person a day, and it keeps their rhythm
   const sis = person('sis', 'sister', 7);
   const uncle = person('uncle', 'uncleP', 30);
   const fil = person('fil', 'fatherInLaw', 7);
@@ -175,8 +177,25 @@ const entry = (personId: string, type: ContactType, day: string, h = 10): SilatE
   const kid = person('kid', 'cousinAmm', 30);
   const g = [mom, pa, bro, sis, uncle, fil, kid].map((p) => entry(p.id, 'gathering', TODAY));
   const gp = silatPointsOn([...g, entry('uncle', 'gathering', TODAY, 15)], [mom, pa, bro, sis, uncle, fil, kid], TODAY);
-  assert.equal(gp.points, 5 + 5 + 3 + 3 + 4 + 5 + 1);
-  assert.deepEqual(gp.lines, [{ label: 'اجتماع عائلي ×٧', points: 26 }]);
+  assert.equal(gp.points, 6 + 6 + 5 + 5 + 4 + 4 + 3);
+  assert.deepEqual(gp.lines, [{ label: 'اجتماع عائلي ×٧', points: 33 }]);
+  assert.deepEqual(['mother', 'brother', 'uncleP', 'cousinAmm', 'neighbor'].map(gatheringPoints), [6, 5, 4, 3, 2]);
+
+  // kinds (2026-12-14): a day counts each type once per person — its best kind, whatever the order
+  const visits = [entry('mom', 'visit', TODAY, 9), entry('mom', 'visit', TODAY, 20), entry('mom', 'visit', TODAY, 15)];
+  visits[0].kind = 'quick';
+  visits[1].kind = 'stay';
+  assert.equal(silatPointsOn(visits, [mom], TODAY).points, 12);
+  assert.equal(silatPointsOn([visits[0], visits[2]], [mom], TODAY).points, 8); // no kind = the type's own points
+  // closeness orders every kind: parents > siblings > uncles > cousins > neighbours
+  const stay = ['mother', 'brother', 'uncleP', 'cousinAmm', 'neighbor'].map((rel) => pointsFor('visit', rel, 'stay'));
+  assert.deepEqual(stay, [12, 10, 8, 6, 4]);
+  assert.equal(pointsFor('dua', 'neighbor'), 1, 'never below 1');
+  assert.equal(pointsFor('visit', 'mother', 'nope'), 8, 'an unknown kind falls back to the type');
+}
+{
+  const uncle = person('uncle', 'uncleP', 30);
+  const g = [entry('uncle', 'gathering', TODAY)];
   assert.equal(statusOf(uncle, g, TODAY).state, 'done');
   assert.ok(isContact('gathering') && groupOf('gathering') === 'meet');
 }
@@ -384,7 +403,7 @@ const entry = (personId: string, type: ContactType, day: string, h = 10): SilatE
 // ── the catalog of kinds ──
 {
   const all = Object.keys(CONTACT) as ContactType[];
-  assert.equal(all.length, 22); // «السؤال عنه» removed by the owner 2026-11-19, before release; «اجتماع عائلي» added 2026-11-21
+  assert.equal(all.length, 27); // «السؤال عنه» removed by the owner 2026-11-19, before release; «اجتماع عائلي» added 2026-11-21; مقابلة/استقبال/توديع/رعاية أولاده/نصيحة 2026-12-14
   // the original eight keep their ids and points (persisted entries and the board depend on them)
   assert.deepEqual(
     Object.fromEntries((['visit', 'help', 'gift', 'call', 'message', 'dua', 'sadaqah', 'wudd'] as const).map((t) => [t, CONTACT[t].points])),
@@ -397,7 +416,15 @@ const entry = (personId: string, type: ContactType, day: string, h = 10): SilatE
     assert.ok(CONTACT[t].done.includes('{ه}'), `${t} done text has the pronoun`);
     assert.ok(CONTACT[t].points >= 1 && CONTACT[t].points <= 10, `${t} points by effort`);
     for (const s of [CONTACT[t].label, CONTACT[t].labelF ?? '', CONTACT[t].done]) assert.ok(!/[!{}]/.test(s.split('{ه}').join('')), `${t}: ${s}`);
+    const kinds = CONTACT[t].kinds ?? [];
+    assert.equal(new Set(kinds.map((k) => k.id)).size, kinds.length, `${t} kind ids unique`);
+    for (const k of kinds) {
+      assert.ok(!/[!{}]/.test(k.label.split('{ه}').join('')), `${t}.${k.id}: ${k.label}`);
+      assert.ok(k.points >= 1 && k.points <= 15, `${t}.${k.id} points`);
+    }
   }
+  assert.equal(typeLabel('hajj', true, 'umrah'), 'عمرة عنها');
+  assert.equal(typeLabel('visit', false, 'stay'), 'زيارة ومبيت');
   assert.ok(CHANNELS.every(isContact), 'a channel is contact');
   assert.equal(new Set(LIVING_TYPES).size, LIVING_TYPES.length);
   assert.deepEqual(CONTACT_GROUPS.map((g) => g.types[0]).slice(0, 2), ['call', 'visit'], 'the everyday kinds first');
@@ -415,7 +442,7 @@ const entry = (personId: string, type: ContactType, day: string, h = 10): SilatE
   // what keeps a rhythm
   const living = { deceased: undefined };
   const gone = { deceased: true };
-  for (const t of ['call', 'video', 'voice', 'iyada', 'invite', 'outing', 'food', 'money', 'congrats', 'condole', 'islah'] as const) assert.ok(countsFor(living, t), t);
+  for (const t of ['call', 'video', 'voice', 'iyada', 'invite', 'outing', 'food', 'money', 'congrats', 'condole', 'islah', 'encounter', 'host', 'farewell', 'kids', 'advice'] as const) assert.ok(countsFor(living, t), t);
   for (const t of ['dua', 'sadaqah', 'wudd', 'grave', 'debt', 'hajj'] as const) assert.ok(!countsFor(living, t), t);
   for (const t of ['dua', 'sadaqah', 'wudd', 'grave', 'debt', 'hajj'] as const) assert.ok(countsFor(gone, t), t);
   assert.ok(!countsFor(gone, 'video'));
@@ -428,9 +455,10 @@ const entry = (personId: string, type: ContactType, day: string, h = 10): SilatE
   const uncle = person('uncle', 'uncleM', 30, '2026-10-01', { ill: true });
   const dad = person('dad', 'father', 7, '2026-10-01', { deceased: true });
   const es = [entry('uncle', 'iyada', TODAY), entry('uncle', 'iyada', TODAY, 15), entry('uncle', 'dua', TODAY), entry('dad', 'grave', TODAY), entry('dad', 'debt', TODAY)];
+  // an uncle is 67%: a sick visit 10 → 7, du'a 1 stays 1; the late father 100%
   const r = silatPointsOn(es, [uncle, dad], TODAY);
-  assert.equal(r.points, 10 + 1 + 5 + 8);
-  assert.deepEqual(r.lines[0], { label: 'عيادة مريض', points: 10 });
+  assert.equal(r.points, 7 + 1 + 5 + 8);
+  assert.ok(r.lines.some((l) => l.label === 'عيادة مريض' && l.points === 7));
   // a sick visit is a visit: for the sick card and the badges
   assert.equal(needsVisit(uncle, [entry('uncle', 'iyada', '2026-11-16')], TODAY), false);
   assert.equal(needsVisit(uncle, [entry('uncle', 'dua', TODAY)], TODAY), true);
