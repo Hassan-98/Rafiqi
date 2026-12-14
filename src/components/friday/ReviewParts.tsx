@@ -1,4 +1,5 @@
 import type { ReactNode } from 'react';
+import { useMemo } from 'react';
 import { useNavigate } from 'react-router';
 import {
   BookOpen, Check, ChevronLeft, Clock3, HandCoins, HeartHandshake, History, Layers, ListChecks, Lock, Minus, MoonStar, Sparkles, Sun, Sunrise,
@@ -14,7 +15,8 @@ import { toArabicDigits } from '@/utils/arabicFormat';
 import { arCount } from '@/services/insightsEngine';
 import { KAHF_PAGES } from '@/services/dayAttention';
 import { FRIDAY_SUNAN } from '@/services/fridayReviewContent';
-import { noon, weekById, weekLabel, type DomainId, type Pickable, type Trend, type Week } from '@/services/fridayReview';
+import { dk, indexOf, noon, shiftWeek, weekById, weekLabel, type DomainId, type ReviewInput, type Trend, type Week } from '@/services/fridayReview';
+import { intentionsOf, progressOf, verdictOf, type Kept } from '@/services/fridayIntentions';
 import { useFridayReviewStore, type ReviewEntry } from '@/store/fridayReviewStore';
 import { sessionStats, useMushafiStore } from '@/store/mushafiStore';
 
@@ -119,41 +121,6 @@ export function DomainList({ items }: { items: CompareItem[] }) {
   );
 }
 
-/** «ما أحمد الله عليه» / «ما أستدركه» — the auto-detected strongest and weakest doors. */
-export function BestWeak({ best, weak }: { best: Pickable | null; weak: Pickable | null }) {
-  if (!best && !weak) return null;
-  const pct = (p: Pickable) => `${toArabicDigits(Math.round(p.score * 100))}٪`;
-  return (
-    <div className="grid grid-cols-2 gap-2.5">
-      <Card variant="gold-rim" className="p-4">
-        <p className="text-[11px] text-text-muted">ما أحمد الله عليه</p>
-        {best ? (
-          <>
-            <p className="mt-1 text-[15px] font-bold text-text-primary dark:text-text-on-dark text-balance">{best.label}</p>
-            <p className="mt-1 text-[12px] text-gold-dark dark:text-gold-light font-counter">{pct(best)} — الحمد لله</p>
-          </>
-        ) : (
-          <p className="mt-1 text-[13px] text-text-secondary dark:text-text-on-dark/75">سجّل أعمالك ليظهر هنا</p>
-        )}
-      </Card>
-      <Card className="p-4">
-        <p className="text-[11px] text-text-muted">ما أستدركه</p>
-        {weak ? (
-          <>
-            <p className="mt-1 text-[15px] font-bold text-text-primary dark:text-text-on-dark text-balance">{weak.label}</p>
-            <p className="mt-1 text-[12px] text-text-secondary dark:text-text-on-dark/75 font-counter">
-              {pct(weak)}
-              {weak.score < weak.prevScore ? ' — أقل من الماضي' : ''}
-            </p>
-          </>
-        ) : (
-          <p className="mt-1 text-[13px] text-text-secondary dark:text-text-on-dark/75">أبوابك تامّة هذا الأسبوع</p>
-        )}
-      </Card>
-    </div>
-  );
-}
-
 /** Friday only: the day's sunan, each with its source. سورة الكهف ticks itself when مصحفي logged all its pages, or its sessions read or heard all of it. */
 export function FridaySunan({ friday, male }: { friday: string; male: boolean }) {
   const navigate = useNavigate();
@@ -217,23 +184,47 @@ export function FridaySunan({ friday, male }: { friday: string; male: boolean })
   );
 }
 
-const KEPT_AR: Record<NonNullable<ReviewEntry['kept']>, string> = { yes: 'وفّيت', partly: 'بعضه', no: 'لم أوفَّق' };
+/** Each review's intentions, judged over the week they ran (null while it still runs). */
+function useIntentionTally(reviews: Record<string, ReviewEntry>, input: ReviewInput) {
+  return useMemo(() => {
+    const ix = indexOf(input);
+    const now = new Date();
+    const today = dk(now);
+    const out = new Map<string, { kept: number; total: number }>();
+    for (const r of Object.values(reviews)) {
+      const list = intentionsOf(r);
+      const run = shiftWeek(weekById(r.week), 1);
+      if (!list.length || run.to >= today) continue;
+      const closed = reviews[run.id]?.outcomes ?? {};
+      const verdicts = list.map((i): Kept | undefined => {
+        const p = progressOf(i, input, run, now, ix);
+        return p ? verdictOf(p) : closed[i.id] ?? (i.id === 'focus' ? reviews[run.id]?.kept : undefined);
+      });
+      out.set(r.week, { kept: verdicts.filter((v) => v === 'yes').length, total: list.length });
+    }
+    return out;
+  }, [reviews, input]);
+}
 
-/** Streak, the 12-week score chart and the journal of past reviews. */
+/** Streak, kept intentions, the 12-week score chart and the journal of past reviews. */
 export function ReviewHistory({
   trend,
   streak,
   currentWeek,
+  input,
 }: {
   trend: { week: Week; score: number | null }[];
   streak: { current: number; longest: number; total: number };
   currentWeek: string;
+  input: ReviewInput;
 }) {
   const reviews = useFridayReviewStore((s) => s.reviews);
+  const tally = useIntentionTally(reviews, input);
   const journal = Object.values(reviews)
     .filter((r) => r.doneAt)
     .sort((a, b) => b.week.localeCompare(a.week));
   const weeksAr = (v: number) => arCount(v, 'أسبوع واحد', 'أسبوعان', 'أسابيع', 'أسبوعاً');
+  const all = [...tally.values()].reduce((a, t) => ({ kept: a.kept + t.kept, total: a.total + t.total }), { kept: 0, total: 0 });
 
   return (
     <section className="flex flex-col gap-2.5">
@@ -252,6 +243,19 @@ export function ReviewHistory({
             </p>
           </div>
         </div>
+        {all.total ? (
+          <div className="mt-4 rounded-[var(--radius-inner)] bg-gold/[0.08] px-3.5 py-3">
+            <p className="flex items-baseline justify-between gap-2">
+              <span className="text-[13px] font-semibold text-text-primary dark:text-text-on-dark">عزائم وفّيت بها</span>
+              <span className="text-[15px] font-counter font-bold tabular-nums text-gold-dark dark:text-gold-light">
+                {toArabicDigits(all.kept)} من {toArabicDigits(all.total)}
+              </span>
+            </p>
+            <div className="mt-2 h-1.5 rounded-full bg-black/[0.06] dark:bg-white/[0.08] overflow-hidden" aria-hidden>
+              <div className="h-full rounded-full bg-[image:var(--gradient-gold)]" style={{ width: `${Math.round((all.kept / all.total) * 100)}%` }} />
+            </div>
+          </div>
+        ) : null}
         <div className="mt-4">
           <BarChart
             height={130}
@@ -279,8 +283,11 @@ export function ReviewHistory({
                     <span className="flex-1 min-w-0">
                       <span className="block text-[14px] font-semibold text-text-primary dark:text-text-on-dark font-counter">{weekLabel(weekById(r.week))}</span>
                       <span className="block text-[12px] text-text-muted truncate">
-                        {r.focus ? `عزمي: ${r.focus.text}` : 'بلا عزم مكتوب'}
-                        {r.kept ? ` · العزم السابق: ${KEPT_AR[r.kept]}` : ''}
+                        {intentionsOf(r).length
+                          ? tally.get(r.week)
+                            ? `عزائمه: وفّيت بـ ${toArabicDigits(tally.get(r.week)!.kept)} من ${toArabicDigits(tally.get(r.week)!.total)}`
+                            : `عزائمه: ${toArabicDigits(intentionsOf(r).length)} — أسبوعها جارٍ`
+                          : 'بلا عزائم'}
                       </span>
                     </span>
                     {r.score != null ? (
@@ -289,10 +296,11 @@ export function ReviewHistory({
                     <ChevronLeft size={16} className="text-text-muted transition-transform duration-200 group-open:-rotate-90" aria-hidden />
                   </summary>
                   <div className="mt-2 flex flex-col gap-2 text-[13px] leading-relaxed text-text-secondary dark:text-text-on-dark/80">
+                    <Note title="عزائمي للأسبوع الذي يليه" text={intentionsOf(r).map((i) => `• ${i.text}`).join('\n')} />
                     <Note title="ما أحمد الله عليه" text={r.thanks} />
                     <Note title="ما أستغفر الله منه" text={r.istighfar} />
                     <Note title="عزمي للأسبوع القادم" text={r.resolve} />
-                    {!r.thanks && !r.istighfar && !r.resolve ? <p className="text-text-muted">لم تُكتب ملاحظات هذا الأسبوع.</p> : null}
+                    {!r.thanks && !r.istighfar && !r.resolve && !intentionsOf(r).length ? <p className="text-text-muted">لم تُكتب ملاحظات هذا الأسبوع.</p> : null}
                   </div>
                 </details>
               </li>

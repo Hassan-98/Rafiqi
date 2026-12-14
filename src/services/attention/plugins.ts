@@ -8,7 +8,7 @@
 import { houseAttention } from '@/services/attention/house';
 import '@/services/attention/circles';
 import { useHouseStore } from '@/store/houseStore';
-import { registerAttentionSource, registerCompanionSource, type SourceContext } from '@/services/attention/registry';
+import { registerAttentionSource, registerCompanionSource, type CompanionCandidate, type SourceContext } from '@/services/attention/registry';
 import type { AttentionItem } from '@/services/dayAttention';
 import { useSilatStore } from '@/store/silatStore';
 import { silatAttention } from '@/store/silatModel';
@@ -18,7 +18,9 @@ import { useProgramsStore } from '@/store/programsStore';
 import { programAttention } from '@/store/programsModel';
 import { readProgramSources } from '@/services/programsSources';
 import { useFridayReviewStore } from '@/store/fridayReviewStore';
-import { fridayReviewAttention } from '@/services/fridayReview';
+import { dk, fridayReviewAttention, indexOf, reviewWeek } from '@/services/fridayReview';
+import { currentIntentions, dueToday, markOn, nudgeTime, progressText, routeOf } from '@/services/fridayIntentions';
+import { collectReviewInput } from '@/services/fridayReviewLive';
 import { useGroupsStore } from '@/store/groupsStore';
 import { groupNudges } from '@/services/groupsLogic';
 import { addDays } from 'date-fns';
@@ -54,12 +56,86 @@ const programs = (ctx: SourceContext) => programAttention(useProgramsStore.getSt
 registerAttentionSource({ id: 'programs', collect: programs });
 registerCompanionSource({ id: 'programs', brief: (ctx, day) => (day === ctx.today ? firstTitle(programs(ctx)) : []) });
 
-// «محاسبة الجمعة»: open Thursday evening → Saturday until done.
+// «محاسبة الجمعة»: open Thursday evening → Saturday until done; during the week, the
+// intention chosen there that needs today most (≤ one day of slack), on Home and once by the companion.
+const intentionDue = (ctx: SourceContext) => {
+  const { week, list } = currentIntentions(useFridayReviewStore.getState().reviews, ctx.now);
+  return list.some((i) => i.kind) ? dueToday(list, collectReviewInput(), week, ctx.now) : null;
+};
+const endOfToday = (now: Date) => {
+  const d = new Date(now);
+  d.setHours(23, 59, 59, 999);
+  return d;
+};
 registerAttentionSource({
   id: 'friday',
   collect: (ctx) => {
+    const out: AttentionItem[] = [];
     const i = fridayReviewAttention(useFridayReviewStore.getState(), ctx.now);
-    return i ? [i] : [];
+    if (i) out.push(i);
+    const d = intentionDue(ctx);
+    if (d) {
+      const risk = d.progress.status === 'atRisk';
+      out.push({
+        id: `friday.intent.${d.intention.id}.${ctx.today}`,
+        level: risk ? 'closing' : 'suggest',
+        icon: 'friday',
+        kicker: 'عزمك لهذا الأسبوع',
+        title: d.intention.text,
+        body: `${progressText(d.progress)} حتى الآن — ${risk ? 'لا مهلة بعد اليوم' : 'بقي في المهلة يومٌ واحد'}`,
+        to: routeOf(d.intention),
+        weight: 'sunnah',
+        why: 'اخترته في محاسبة الجمعة',
+        ...(risk ? { deadline: endOfToday(ctx.now) } : {}),
+      });
+    }
+    return out;
+  },
+});
+registerCompanionSource({
+  id: 'friday',
+  nudges: (ctx) => {
+    const out: CompanionCandidate[] = [];
+    const d = intentionDue(ctx);
+    if (d?.intention.kind) {
+      out.push({
+        key: `intent-${d.intention.id}`,
+        title: `عزمك: ${d.intention.text}`,
+        body: `${progressText(d.progress)} هذا الأسبوع — «أحبّ الأعمال إلى الله أدومها وإن قلّ»`,
+        at: nudgeTime(d.intention.kind, ctx.now, ctx.times),
+        to: routeOf(d.intention),
+        weight: 'sunnah',
+        label: 'عزائم الأسبوع',
+      });
+    }
+    // Saturday is the review's last day: one nudge after Asr while it isn't done.
+    const { reviews } = useFridayReviewStore.getState();
+    if (ctx.now.getDay() === 6 && !reviews[reviewWeek(ctx.now).id]?.doneAt) {
+      const at = ctx.times ? new Date(ctx.times.asr.getTime() + 30 * 60_000) : new Date(new Date(ctx.now).setHours(17, 0, 0, 0));
+      out.push({
+        key: 'last-day',
+        title: 'اليوم آخر يوم لمحاسبة أسبوعك',
+        body: 'خطوات قصيرة تختم بها أسبوعك، وتختار فيها عزائم الأسبوع القادم',
+        at,
+        to: '/friday-review',
+        label: 'محاسبة الجمعة',
+      });
+    }
+    return out;
+  },
+  brief: (ctx, day) => {
+    if (day !== ctx.today) return [];
+    const d = intentionDue(ctx);
+    if (d) return [`عزمك: ${d.intention.text} (${progressText(d.progress)})`];
+    return ctx.now.getDay() === 5 ? ['محاسبة الجمعة اليوم: دقائق مع نفسك بعد العصر'] : [];
+  },
+  acted: (slot) => {
+    const { reviews } = useFridayReviewStore.getState();
+    if (slot.key === 'last-day') return !!reviews[reviewWeek(slot.at).id]?.doneAt;
+    const i = currentIntentions(reviews, slot.at).list.find((x) => `intent-${x.id}` === slot.key);
+    if (!i?.kind) return null;
+    const input = collectReviewInput();
+    return markOn(i.kind, input, indexOf(input), dk(slot.at)) === 'done';
   },
 });
 

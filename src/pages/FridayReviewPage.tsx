@@ -2,12 +2,11 @@ import { useEffect, useMemo, type ReactNode } from 'react';
 import { CalendarCheck2, Flame, Target, Trophy } from 'lucide-react';
 import { TopAppBar } from '@/components/layout/TopAppBar';
 import { Card } from '@/components/ui/Card';
-import { Button } from '@/components/ui/Button';
 import { ArchMotif, Medallion, SectionTitle } from '@/components/ui/Ornament';
 import { useNow } from '@/components/study/studyUi';
-import { BestWeak, DomainList, FridaySunan, PrivacyNote, ReminderCard, ReviewHistory, type CompareItem } from '@/components/friday/ReviewParts';
-import { FocusPicker, KeptPrompt, Prompts, Questions } from '@/components/friday/MuhasabaForm';
-import { useBadgeMetricsStore } from '@/services/BadgeEngine';
+import { DomainList, FridaySunan, PrivacyNote, ReminderCard, ReviewHistory, type CompareItem } from '@/components/friday/ReviewParts';
+import { IntentionsList, useProgress, useReviewInput } from '@/components/friday/IntentionsList';
+import { ReviewRitual, type RitualData } from '@/components/friday/ReviewRitual';
 import {
   compareWeek,
   dk,
@@ -17,18 +16,17 @@ import {
   reviewSections,
   reviewStreak,
   reviewWeek,
-  shiftWeek,
   trendOf,
   weekLabel,
   weeklyTrend,
   type DomainId,
   type Pickable,
 } from '@/services/fridayReview';
-import { MUHASABA_VERSE } from '@/services/fridayReviewContent';
-import { collectReviewInput, pointsOver, rescheduleFridayReview } from '@/services/fridayReviewLive';
+import { currentIntentions, type Kept } from '@/services/fridayIntentions';
+import { MUHASABA_ATHAR, MUHASABA_VERSE } from '@/services/fridayReviewContent';
+import { pointsOver, rescheduleFridayReview } from '@/services/fridayReviewLive';
 import { useFridayReviewStore } from '@/store/fridayReviewStore';
 import { useSettingsStore } from '@/store/settingsStore';
-import { toast } from '@/store/toastStore';
 import { toArabicDigits } from '@/utils/arabicFormat';
 
 const ROUTE: Record<DomainId, string> = {
@@ -48,10 +46,11 @@ const ROUTE: Record<DomainId, string> = {
 const pct = (v: number | null) => (v == null ? '—' : `${toArabicDigits(v)}٪`);
 
 /**
- * «محاسبة الجمعة» — /friday-review. The week (Saturday → Friday) against the
- * last, the best and weakest door, honest questions, private notes and one
- * focus for next week; the journal and its streak. Open for completion
- * Thursday evening → Saturday; any other day it shows the week so far.
+ * «محاسبة الجمعة» — /friday-review. From Thursday evening through Saturday: a
+ * short guided review (ReviewRitual) that closes last week's intentions and
+ * chooses next week's. The rest of the week: this week's intentions with
+ * their progress, and the week so far against the last. The journal, the
+ * intentions kept over the weeks and the reminder alongside.
  * `embedded`: the body alone, inside «عباداتي» (/targets?tab=friday).
  */
 export function FridayReviewPage({ embedded = false }: { embedded?: boolean }) {
@@ -61,11 +60,13 @@ export function FridayReviewPage({ embedded = false }: { embedded?: boolean }) {
   const week = reviewWeek(date);
   const open = inReviewWindow(date);
   const male = useSettingsStore((s) => s.gender) === 'male';
-  const metrics = useBadgeMetricsStore((s) => s.metrics);
+  const input = useReviewInput();
   const reviews = useFridayReviewStore((s) => s.reviews);
   const complete = useFridayReviewStore((s) => s.complete);
+  const patch = useFridayReviewStore((s) => s.patch);
   const entry = reviews[week.id];
-  const lastFocus = reviews[shiftWeek(week, -1).id]?.focus;
+  const running = currentIntentions(reviews, date);
+  const runningItems = useProgress(running.list, running.week, date);
 
   // Idempotent: arms the weekly reminder even if the boot wiring is missing.
   useEffect(() => {
@@ -74,7 +75,6 @@ export function FridayReviewPage({ embedded = false }: { embedded?: boolean }) {
 
   const data = useMemo(() => {
     const at = new Date();
-    const input = collectReviewInput();
     const cmp = compareWeek(input, week, at);
     const win = { from: cmp.days[0], to: cmp.days[cmp.days.length - 1], prevFrom: cmp.prevDays[0], prevTo: cmp.prevDays[cmp.prevDays.length - 1] };
     const sections = reviewSections().flatMap((sec) => {
@@ -99,26 +99,17 @@ export function FridayReviewPage({ embedded = false }: { embedded?: boolean }) {
       points: { now: pointsOver(cmp.days), prev: pointsOver(cmp.prevDays) },
       trend: weeklyTrend(input, at),
     };
-    // eslint-disable-next-line react-hooks/exhaustive-deps -- metrics republish on every logged deed; the day moves the window
-  }, [metrics, week.id, today]);
+    // eslint-disable-next-line react-hooks/exhaustive-deps -- the input republishes on every logged deed; the day moves the window
+  }, [input, week.id, today]);
 
-  const { cmp, sections, best, weak, points } = data;
+  const { cmp, sections, weak, points } = data;
   const streak = reviewStreak(reviews, date);
   const final = !cmp.partial;
 
-  const tracked = cmp.rows.filter((r) => r.tracked);
-  const idle = cmp.rows.filter((r) => !r.tracked);
   const items: CompareItem[] = [
-    ...tracked.map((r) => ({
-      id: r.id,
-      label: r.label,
-      value: r.now.text,
-      prev: r.prev.text,
-      trend: r.trend,
-      diff: r.diff,
-      phrase: r.phrase,
-      to: ROUTE[r.id],
-    })),
+    ...cmp.rows
+      .filter((r) => r.tracked)
+      .map((r) => ({ id: r.id, label: r.label, value: r.now.text, prev: r.prev.text, trend: r.trend, diff: r.diff, phrase: r.phrase, to: ROUTE[r.id] })),
     ...sections.map(({ sec, r }) => ({
       id: sec.id,
       label: sec.title,
@@ -140,12 +131,26 @@ export function FridayReviewPage({ embedded = false }: { embedded?: boolean }) {
       to: '/leaderboard',
     },
   ];
+  const idle = cmp.rows.filter((r) => !r.tracked);
+  const weakRow = cmp.rows.find((r) => r.id === weak?.id);
   const weakSection = sections.find(({ sec }) => sec.id === weak?.id);
 
-  const finish = () => {
-    complete(week.id, { score: cmp.score, points: points.now, best: best?.id, weak: weak?.id });
-    toast.success('تقبّل الله منك', 'بارك الله لك في أسبوعك القادم');
+  const ritual: RitualData = {
+    cmp,
+    risen: sections
+      .filter(({ r }) => r.trend === 'up')
+      .map(({ sec, r }) => ({ id: sec.id, label: sec.title, value: r.summary, phrase: r.phrase ?? 'أحسن من الأسبوع الماضي' })),
+    weak,
+    weakText: weakRow ? { now: weakRow.now.text, prev: weakRow.prev.text } : weakSection ? { now: weakSection.r.summary, prev: weakSection.r.prev } : undefined,
+    male,
+    onComplete: (kept: Kept | undefined) => {
+      complete(week.id, { score: cmp.score, points: points.now, best: data.best?.id, weak: weak?.id });
+      if (kept) patch(week.id, { kept });
+    },
   };
+
+  const tracked = runningItems.filter((x) => x.p);
+  const keptNow = tracked.filter((x) => x.p!.done >= x.p!.target).length;
 
   return (
     <div className={embedded ? undefined : 'min-h-dvh bg-cream dark:bg-dark-bg pb-16'} dir="rtl">
@@ -171,7 +176,7 @@ export function FridayReviewPage({ embedded = false }: { embedded?: boolean }) {
                 {cmp.score == null ? null : <span className="text-[11px]">٪</span>}
               </Medallion>
               <div className="min-w-0 flex-1">
-                <p className="text-xs text-on-accent/75">{final ? 'أسبوعك الذي مضى' : open ? 'أسبوعك حتى اليوم' : 'أسبوعك حتى الآن'}</p>
+                <p className="text-xs text-on-accent/75">{final ? 'أسبوعك الذي مضى' : 'أسبوعك حتى اليوم'}</p>
                 <h2 className="mt-0.5 text-xl font-display font-bold leading-snug text-balance">
                   {cmp.score == null ? 'سجّل أعمالك لتراها هنا' : cmp.prevScore == null ? 'بداية محاسبتك' : trendLine(cmp.score, cmp.prevScore)}
                 </h2>
@@ -182,7 +187,11 @@ export function FridayReviewPage({ embedded = false }: { embedded?: boolean }) {
               </div>
             </div>
             <div className="relative mt-4 grid grid-cols-3 gap-2">
-              <HeroStat Icon={Trophy} value={toArabicDigits(points.now)} label={`نقطة · الماضي ${toArabicDigits(points.prev)}`} />
+              <HeroStat
+                Icon={Target}
+                value={tracked.length ? `${toArabicDigits(keptNow)}/${toArabicDigits(tracked.length)}` : '—'}
+                label={tracked.length ? 'عزائم وفّيت بها' : 'عزائم الأسبوع'}
+              />
               <HeroStat Icon={Flame} value={toArabicDigits(streak.current)} label="أسابيع محاسبة" />
               <HeroStat Icon={CalendarCheck2} value={entry?.doneAt ? 'تمّت' : open ? 'مفتوحة' : 'الخميس'} label={entry?.doneAt ? 'المحاسبة' : open ? 'حتى آخر السبت' : 'تُفتح مساءً'} />
             </div>
@@ -191,24 +200,32 @@ export function FridayReviewPage({ embedded = false }: { embedded?: boolean }) {
             </p>
           </Card>
 
+          {open ? <ReviewRitual week={week} data={ritual} /> : null}
+
           {date.getDay() === 5 ? <FridaySunan friday={today} male={male} /> : null}
 
-          {open && lastFocus ? <KeptPrompt week={week.id} focus={lastFocus} /> : null}
-          {!open && lastFocus ? (
-            <Card variant="gradient-edge" className="p-4 flex items-center gap-3">
-              <span className="w-10 h-10 shrink-0 rounded-xl bg-gold/15 text-gold-dark dark:text-gold-light inline-flex items-center justify-center">
-                <Target size={20} aria-hidden />
-              </span>
-              <div className="min-w-0">
-                <p className="text-[11px] text-text-muted">عزمك لهذا الأسبوع</p>
-                <p className="text-[15px] font-bold text-text-primary dark:text-text-on-dark text-balance">{lastFocus.text}</p>
-              </div>
-            </Card>
+          {!open ? (
+            <section className="flex flex-col gap-2.5">
+              <SectionTitle
+                title="عزائم هذا الأسبوع"
+                subtitle={running.list.length ? 'اخترتها في محاسبتك الماضية، وتُتابَع من سجلّك' : undefined}
+              />
+              {running.list.length ? (
+                <Card className="p-1.5">
+                  <IntentionsList items={runningItems} />
+                </Card>
+              ) : (
+                <Card variant="inset" className="p-4">
+                  <p className="text-[13px] text-text-secondary dark:text-text-on-dark/80 text-pretty">
+                    تختار عزائم أسبوعك في محاسبة الجمعة، من مساء الخميس إلى آخر السبت: عزمٌ إلى ثلاثة، كلٌّ منها خطوة فوق أسبوعك، تتابعها الرئيسية يوماً بيوم.
+                  </p>
+                </Card>
+              )}
+            </section>
           ) : null}
 
           <section className="flex flex-col gap-2.5">
             <SectionTitle title="بين أسبوعين" subtitle={cmp.partial ? 'هذا الأسبوع حتى اليوم، مقابل نفس الأيام من الأسبوع الماضي' : 'هذا الأسبوع مقابل الأسبوع الماضي'} />
-            <BestWeak best={best} weak={weak} />
             <DomainList items={items} />
             {idle.length ? (
               <p className="px-1 text-[12px] text-text-muted text-pretty">
@@ -216,46 +233,21 @@ export function FridayReviewPage({ embedded = false }: { embedded?: boolean }) {
               </p>
             ) : null}
           </section>
-
-          {open ? (
-            <>
-              <Questions week={week.id} />
-              <Prompts week={week.id} />
-              <FocusPicker
-                week={week.id}
-                weak={weakSection ? null : ((weak?.id as DomainId | undefined) ?? null)}
-                weakLabel={weak?.label}
-                extra={weakSection?.r.focus}
-                male={male}
-              />
-              <Card variant={entry?.doneAt ? 'inset' : 'plain'} className="p-4 flex flex-col gap-3">
-                {entry?.doneAt ? (
-                  <p className="text-[14px] font-semibold text-teal dark:text-teal-light text-pretty">
-                    أتممت محاسبة هذا الأسبوع، تقبّل الله منك. ما تعدّله الآن يُحفظ تلقائياً.
-                  </p>
-                ) : (
-                  <>
-                    <p className="text-[13px] text-text-secondary dark:text-text-on-dark/80 text-pretty">
-                      يُحفظ ما كتبته تلقائياً. حين تفرغ، أتمّ المحاسبة لتدخل سجلّك وسلسلتك.
-                    </p>
-                    <Button variant="gold" fullWidth onClick={finish}>
-                      أتممت محاسبتي
-                    </Button>
-                  </>
-                )}
-              </Card>
-            </>
-          ) : (
-            <Card variant="inset" className="p-4">
-              <p className="text-[13px] text-text-secondary dark:text-text-on-dark/80 text-pretty">
-                تُفتح المحاسبة مساء الخميس وتبقى حتى آخر يوم السبت: أسئلة صادقة، وخواطر لا يراها غيرك، وعزم واحد للأسبوع القادم.
-              </p>
-            </Card>
-          )}
         </div>
 
         <div className="mt-6 lg:mt-0 flex flex-col gap-6">
-          <ReviewHistory trend={data.trend} streak={streak} currentWeek={week.id} />
+          <ReviewHistory trend={data.trend} streak={streak} currentWeek={week.id} input={input} />
+          <section className="flex flex-col gap-2.5">
+            <SectionTitle title="لماذا نحاسب أنفسنا" />
+            <Card variant="gradient-edge" className="p-4 flex flex-col gap-3">
+              {MUHASABA_ATHAR.map((t) => (
+                <p key={t.source} className="text-[13.5px] leading-relaxed text-text-primary dark:text-text-on-dark text-pretty">
+                  {t.text}
+                  <span className="block mt-0.5 text-[11px] text-text-muted">{t.source}</span>
+                </p>
+              ))}
+            </Card>
+          </section>
           <ReminderCard />
           <PrivacyNote />
         </div>

@@ -9,10 +9,8 @@ import {
   REVIEW_POINTS,
   compareWeek,
   dk,
-  focusOfWeek,
   fridayReviewAttention,
   fridayReviewPointsOn,
-  homeCardState,
   inReviewWindow,
   nextReminderAt,
   noon,
@@ -29,7 +27,7 @@ import {
   weeklyTrend,
   type ReviewInput,
 } from '@/services/fridayReview';
-import { CORE_QUESTIONS, focusSuggestions } from '@/services/fridayReviewContent';
+import { CORE_QUESTIONS } from '@/services/fridayReviewContent';
 import type { PrayerDayLog } from '@/store/prayerLogStore';
 
 const at = (k: string, h: number, m = 0) => {
@@ -209,15 +207,6 @@ assert.equal(reviewStreak(reviews, at('2026-11-22', 9)).current, 0);
 assert.equal(reviewStreak({ ...reviews, '2026-11-20': { doneAt: 1 } }, at('2026-11-21', 9)).current, 4);
 assert.deepEqual(reviewStreak({ ...Object.fromEntries([done('2026-10-02')]), ...reviews }, at('2026-11-17', 9)), { current: 3, longest: 3, total: 4 });
 
-// ── focus: chosen in week W's review, it is the goal of W+1 ──
-const withFocus = { '2026-11-13': { focus: { text: 'أوتر كل ليلة', domain: 'qiyam' } } };
-assert.equal(focusOfWeek(withFocus, at('2026-11-17', 9))?.text, 'أوتر كل ليلة');
-assert.equal(focusOfWeek(withFocus, at('2026-11-14', 9))?.text, 'أوتر كل ليلة'); // Saturday = the new week
-assert.equal(focusOfWeek(withFocus, at('2026-11-13', 9)), null);
-assert.equal(focusSuggestions('qiyam', true).length, 3);
-assert.notDeepEqual(focusSuggestions('jamaah', true), focusSuggestions('jamaah', false));
-assert.ok(focusSuggestions(null, true).length > 0);
-
 // ── reminder ──
 const asr = (d: Date) => {
   const x = new Date(d);
@@ -246,11 +235,6 @@ assert.equal(last?.level, 'closing');
 assert.equal(last?.deadline?.getTime(), at('2026-11-22', 0).getTime() - 1);
 assert.equal(fridayReviewAttention(st, at('2026-11-21', 10)), null);
 assert.equal(fridayReviewAttention({ reviews: {} }, at('2026-11-22', 10)), null);
-
-assert.deepEqual(homeCardState({ reviews: {} }, at('2026-11-19', 20)), { kind: 'ready', week: W });
-assert.equal(homeCardState(st, at('2026-11-21', 9))?.kind, 'done');
-assert.equal(homeCardState({ reviews: {} }, at('2026-11-17', 9)), null);
-assert.deepEqual(homeCardState({ reviews: withFocus }, at('2026-11-17', 9)), { kind: 'focus', focus: withFocus['2026-11-13'].focus });
 
 // ── plug-in sections ──
 registerReviewSection({ id: 'silat', title: 'صلة الرحم', compute: () => ({ summary: 'زيارتان' }) });

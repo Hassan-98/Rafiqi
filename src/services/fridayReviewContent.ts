@@ -3,7 +3,7 @@
  * Friday sunan and the focus suggestions. Every quoted text carries its source
  * (Qur'an by surah:ayah, hadith by its collectors; no AI-written content).
  */
-import type { DomainId } from '@/services/fridayReview';
+import type { SlipCause } from '@/services/fridayIntentions';
 
 export const MUHASABA_VERSE = {
   text: 'يَا أَيُّهَا الَّذِينَ آمَنُوا اتَّقُوا اللَّهَ وَلْتَنظُرْ نَفْسٌ مَّا قَدَّمَتْ لِغَدٍ',
@@ -150,23 +150,39 @@ export const FRIDAY_SUNAN: FridaySunnah[] = [
   },
 ];
 
-/** One focus goal for next week, by the week's weakest door. */
-export function focusSuggestions(weak: DomainId | null, male: boolean): string[] {
-  const by: Record<DomainId, string[]> = {
-    fard: ['أصلّي كل فريضة في أول وقتها', 'لا تفوتني صلاة الفجر في وقتها'],
-    jamaah: male
-      ? ['أصلّي الفجر والعشاء في المسجد', 'أدرك تكبيرة الإحرام مع الإمام']
-      : ['أصلّي الفجر على وقتها', 'أبادر بالصلاة أول وقتها'],
-    rawatib: ['أحافظ على ركعتي الفجر كل يوم', 'أصلّي الرواتب الثنتي عشرة كل يوم'],
-    duha: ['ركعتا الضحى كل يوم', 'أصلّي الضحى بعد أذكار الصباح'],
-    adhkar: ['أذكار الصباح والمساء كل يوم', 'أذكار المساء قبل المغرب'],
-    quran: ['صفحتان من القرآن بعد الفجر كل يوم', 'أقرأ جزءاً كاملاً هذا الأسبوع'],
-    qiyam: ['ركعتان من قيام الليل قبل الوتر', 'أوتر كل ليلة قبل أن أنام'],
-    fasting: ['أصوم الاثنين أو الخميس', 'أصوم الاثنين والخميس معاً'],
-    awrad: ['أتمّ وِردي اليومي قبل النوم', 'أبدأ وِردي بعد صلاة الفجر'],
-    tasks: ['أنجز أهم مهمة قبل الظهر', 'أراجع مهامي كل مساء'],
-    sadaqah: ['صدقة ولو قليلة كل يوم جمعة', 'صدقة خفية هذا الأسبوع'],
-  };
-  const general = ['أكثر من الاستغفار كل يوم', 'أصل رحمي بزيارة أو اتصال', 'أحفظ لساني من الغيبة'];
-  return weak ? [...by[weak], general[0]] : general;
+// ── the guided review (2026-12-14) ─────────────────────────────────────────
+export interface SourcedText {
+  text: string;
+  source: string;
+  /** Qur'an (shown in the Mushaf face, without quote marks). */
+  quran?: boolean;
 }
+
+/** Athar on محاسبة النفس — sayings of the Companions and the Tabi'in, labelled as such, never as hadith. */
+export const MUHASABA_ATHAR: SourcedText[] = [
+  {
+    text: '«حاسِبوا أنفسَكم قبل أن تُحاسَبوا، وتزيَّنوا للعَرض الأكبر، وإنما يخِفُّ الحسابُ يومَ القيامة على مَن حاسب نفسَه في الدنيا»',
+    source: 'أثرٌ عن عمر بن الخطاب رضي الله عنه، ذكره الترمذي في سننه عقب الحديث (٢٤٥٩)',
+  },
+  {
+    text: '«لا يكون العبدُ تقيّاً حتى يحاسبَ نفسَه كما يحاسبُ شريكَه، من أين مطعمُه وملبسُه»',
+    source: 'أثرٌ عن ميمون بن مِهران رحمه الله، ذكره الترمذي في سننه عقب الحديث (٢٤٥٩)',
+  },
+];
+
+/** One text per step of the review. */
+export const STEP_TEXT = {
+  keep: { text: '«أحبُّ الأعمال إلى الله أدومُها وإن قلّ»', source: 'متفق عليه' },
+  thanks: { text: 'لَئِن شَكَرْتُمْ لَأَزِيدَنَّكُمْ', source: 'إبراهيم: ٧', quran: true },
+  slip: { text: '«إنّ الدينَ يُسرٌ، ولن يُشادَّ الدينَ أحدٌ إلا غلبه، فسدِّدوا وقارِبوا وأبشِروا»', source: 'رواه البخاري' },
+} satisfies Record<string, SourcedText>;
+
+/** «ما الذي أبعدك؟» — one cause, and what helps with it. */
+export const SLIP_CAUSES: { id: SlipCause; label: string; tip: string }[] = [
+  { id: 'busy', label: 'انشغال وعمل', tip: 'اربطه بعملٍ ثابت في يومك، بعد صلاةٍ بعينها، فلا يحتاج وقتاً جديداً.' },
+  { id: 'sleep', label: 'سهر ونوم متأخر', tip: 'النوم المبكر مفتاح الفجر والضحى، وكان ﷺ في العشاء «يكره النوم قبلها والحديث بعدها» (متفق عليه).' },
+  { id: 'forgot', label: 'نسيان', tip: 'سيظهر عزمك في الرئيسية كل يوم، ويذكّرك به رفيقك اليومي إن تأخّر.' },
+  { id: 'lazy', label: 'فتور', tip: 'خفّف ولا تنقطع: سنقترح لك خطوة أصغر هذا الأسبوع، فالقليل الدائم خير من الكثير المنقطع.' },
+  { id: 'travel', label: 'سفر أو مرض', tip: '«إذا مرض العبدُ أو سافر كُتب له مثلُ ما كان يعمل مقيماً صحيحاً» (رواه البخاري).' },
+  { id: 'plan', label: 'لم أخطّط له', tip: 'اختر له وقتاً محدداً الآن، واجعله من عزائم الأسبوع القادم.' },
+];

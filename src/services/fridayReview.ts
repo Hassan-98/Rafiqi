@@ -86,6 +86,8 @@ export interface ReviewInput {
   targets: { recurrence?: string; deadline: number; current: number; total: number; rescue?: { surcharge?: number } }[];
   sadaqah: { date: string }[];
   tasks: Task[];
+  /** Days with a صلة (contact, not du'a) — for «عزائم الأسبوع». */
+  silatDays?: string[];
 }
 
 // ── domains ────────────────────────────────────────────────────────────────
@@ -506,15 +508,10 @@ export function reviewStreak(reviews: Reviews, now: Date): { current: number; lo
   return { current, longest, total: ids.length };
 }
 
-// ── focus ──────────────────────────────────────────────────────────────────
+// ── focus (before 2026-12-14; now fridayIntentions.ts) ──────────────────────
 export interface Focus {
   text: string;
   domain?: string;
-}
-
-/** The focus chosen in the review of the week before `now`'s week — the goal of this week. */
-export function focusOfWeek(reviews: Record<string, { focus?: Focus } | undefined>, now: Date): Focus | null {
-  return reviews[shiftWeek(weekOf(now), -1).id]?.focus ?? null;
 }
 
 // ── reminder ───────────────────────────────────────────────────────────────
@@ -577,17 +574,4 @@ export function fridayReviewAttention(state: { reviews: Reviews }, now: Date): A
     to: '/friday-review',
     ...(last ? { deadline: new Date(end.getTime() - 1) } : {}),
   };
-}
-
-/** Home card visibility: the review window, or a focus to keep during the week. */
-export function homeCardState(
-  state: { reviews: Record<string, { doneAt?: number; focus?: Focus } | undefined> },
-  now: Date,
-): { kind: 'ready' | 'done'; week: Week } | { kind: 'focus'; focus: Focus } | null {
-  if (inReviewWindow(now)) {
-    const w = reviewWeek(now);
-    return { kind: state.reviews[w.id]?.doneAt ? 'done' : 'ready', week: w };
-  }
-  const f = focusOfWeek(state.reviews, now);
-  return f ? { kind: 'focus', focus: f } : null;
 }

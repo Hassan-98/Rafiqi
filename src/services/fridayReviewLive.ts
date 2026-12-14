@@ -10,6 +10,7 @@ import { nextReminderAt, type ReviewInput } from '@/services/fridayReview';
 import { MUHASABA_VERSE } from '@/services/fridayReviewContent';
 // Registers صلة الرحم / برامج التدرّج / القضاء before any review is computed.
 import '@/services/fridayReviewSections';
+import { isContact } from '@/data/silatContent';
 import { useFridayReviewStore } from '@/store/fridayReviewStore';
 import { useSettingsStore } from '@/store/settingsStore';
 import { useTargetsStore } from '@/store/targetsStore';
@@ -30,6 +31,7 @@ export function collectReviewInput(): ReviewInput {
     targets: useTargetsStore.getState().targets,
     sadaqah: s.sadaqah,
     tasks: useTasksStore.getState().tasks,
+    silatDays: [...new Set((s.silat?.entries ?? []).filter((e) => isContact(e.type)).map((e) => e.day))],
   };
 }
 

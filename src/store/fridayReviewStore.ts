@@ -1,9 +1,10 @@
 import { create } from 'zustand';
 import { persist } from 'zustand/middleware';
 import { safeStorage } from '@/store/safeStorage';
-import { REMINDER_DEFAULT, focusOfWeek, type Focus, type ReminderPrefs } from '@/services/fridayReview';
+import { REMINDER_DEFAULT, type Focus, type ReminderPrefs } from '@/services/fridayReview';
+import type { Intention, Kept, SlipCause } from '@/services/fridayIntentions';
 
-export type Kept = 'yes' | 'partly' | 'no';
+export type { Kept };
 
 /** One week's review, keyed by the week's Friday. Private: never leaves the user's own (synced) storage. */
 export interface ReviewEntry {
@@ -13,10 +14,16 @@ export interface ReviewEntry {
   thanks?: string;
   istighfar?: string;
   resolve?: string;
-  /** Next week's one goal. */
+  /** Next week's one goal — before 2026-12-14; now the first intention, mirrored for older app versions. */
   focus?: Focus;
-  /** «هل وفّيت بعزمك؟» about the previous week's focus. */
+  /** Next week's intentions (1–3), tracked from the logs (fridayIntentions.ts). */
+  intentions?: Intention[];
+  /** The previous week's intentions, closed in this review: intention id → kept. */
+  outcomes?: Record<string, Kept>;
+  /** «هل وفّيت بعزمك؟» about the previous week — now the summary of `outcomes` (the badges read it). */
   kept?: Kept;
+  /** Why the weakest door slipped (asked gently in the review). */
+  cause?: SlipCause;
   /** Completed («أتممت محاسبتي») — the first completion is kept. */
   doneAt?: number;
   /** Snapshot at completion, for the journal. */
@@ -82,8 +89,3 @@ export const useFridayReviewStore = create<FridayReviewState>()(
     { name: 'myzikr:friday-review', storage: safeStorage },
   ),
 );
-
-/** This week's focus (chosen in last week's review) — for Home. */
-export const selectCurrentFocus = (s: Pick<FridayReviewState, 'reviews'>, now = new Date()): Focus | null => focusOfWeek(s.reviews, now);
-
-export const useCurrentFocus = (): Focus | null => useFridayReviewStore((s) => selectCurrentFocus(s));
