@@ -11,8 +11,9 @@ import { toArabicDigits } from '@/utils/arabicFormat';
 
 /**
  * The unlock moment. Mount ONCE at the app root (props-less). While mounted,
- * BadgeEngine queues each unlock batch here instead of a toast: the rarest
- * badge large, the rest of the batch as a row, and a level-up if it raised one.
+ * BadgeEngine queues each notable batch here (an epic or rarer badge, or a new
+ * level; the rest arrive as a toast): the rarest badge large, the rest of the
+ * batch as a row, and a level-up if it raised one.
  */
 export function BadgeCelebration() {
   const queue = useBadgeCelebrationStore((s) => s.queue);

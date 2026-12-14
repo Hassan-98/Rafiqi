@@ -69,6 +69,7 @@ import { startAppUpdates } from '@/services/appUpdate';
 import { AlertSoundBar } from '@/components/reminders/AlertSoundBar';
 import { UpdateDialog } from '@/components/update/UpdateDialog';
 import { MindfulReminder } from '@/components/mindful/MindfulReminder';
+import { StreakHost } from '@/components/streaks/StreakHost';
 
 // Native-feel easing for screen transitions (decelerate curve).
 const PAGE_EASE = [0.22, 0.61, 0.36, 1] as const;
@@ -89,6 +90,8 @@ function RootLayout() {
       <Outlet />
       {/* «تذكرة الإتقان» — needs the router (useLocation), so it lives here, not beside <Toaster />. */}
       <MindfulReminder />
+      {/* «سلاسلك» + the milestone moment (navigates, so inside the router). */}
+      <StreakHost />
     </>
   );
 }

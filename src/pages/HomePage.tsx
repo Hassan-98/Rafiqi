@@ -1,10 +1,10 @@
-import { useEffect, useMemo } from 'react';
+import { useEffect } from 'react';
 import { useNavigate } from 'react-router';
 import { motion } from '@/lib/motion';
 import { BookOpen, BarChart3, ChevronLeft, Hand, HandHeart, HeartHandshake, LayoutGrid, Library, MapPin, TrendingUp } from 'lucide-react';
 import type { LucideIcon } from 'lucide-react';
 import { Card } from '@/components/ui/Card';
-import { Medallion, SectionTitle } from '@/components/ui/Ornament';
+import { SectionTitle } from '@/components/ui/Ornament';
 import { HapticPressable } from '@/components/ui/HapticPressable';
 import { PrayerHero, PrayerStrip } from '@/components/home/PrayerHero';
 import { PrayerModeChip } from '@/components/prayerMode/PrayerModeChip';
@@ -18,13 +18,13 @@ import { HarvestHomeCard, LeaderboardHomeCard, StandingChip } from '@/components
 import { CrownMark, useMyEmblem } from '@/components/crowns/CrownEmblem';
 import { CrownMoment } from '@/components/crowns/CrownMoment';
 import { StreakRescueCard } from '@/components/home/StreakRescueCard';
+import { StreakChip } from '@/components/streaks/StreakHost';
 import { ReflectionCard } from '@/components/home/ReflectionCard';
 import { CirclesHomeCard } from '@/components/home/CirclesHomeCard';
 import { RamadanWidget } from '@/components/ramadan/RamadanWidget';
 import { useRamadanState } from '@/hooks/useRamadanState';
 import { usePrayerTimes } from '@/hooks/usePrayerTimes';
 import { useSettingsStore } from '@/store/settingsStore';
-import { useProgressStore } from '@/store/progressStore';
 import { reverseGeocode } from '@/services/geocodeService';
 import { toArabicDigits } from '@/utils/arabicFormat';
 
@@ -37,8 +37,6 @@ export function HomePage() {
   const country = useSettingsStore((s) => s.country);
   const setCity = useSettingsStore((s) => s.setCity);
   const setCountry = useSettingsStore((s) => s.setCountry);
-  const dailyProgress = useProgressStore((s) => s.dailyProgress);
-  const computeOverallStreak = useProgressStore((s) => s.computeOverallStreak);
   const ramadan = useRamadanState();
   const myCrown = useMyEmblem();
 
@@ -50,9 +48,6 @@ export function HomePage() {
       if (p?.country) setCountry(p.country);
     }).catch(() => undefined);
   }, [coords, city, setCity, setCountry]);
-
-  // eslint-disable-next-line react-hooks/exhaustive-deps -- dailyProgress is the change trigger
-  const streak = useMemo(() => computeOverallStreak(), [dailyProgress, computeOverallStreak]);
 
   const place = [city, country].filter(Boolean).join('، ');
 
@@ -94,16 +89,7 @@ export function HomePage() {
             <StandingChip rank named />
           </div>
         </div>
-        <HapticPressable
-          onClick={() => navigate('/stats')}
-          aria-label={`سلسلة العبادة: ${toArabicDigits(streak)} يوماً`}
-          className="shrink-0 flex flex-col items-center gap-1 pt-1"
-        >
-          <Medallion size={54} tone="gold">
-            <span className="text-lg text-gold-dark dark:text-gold-light">{toArabicDigits(streak)}</span>
-          </Medallion>
-          <span className="text-[10.5px] font-semibold text-text-muted leading-none">يوماً متتالياً</span>
-        </HapticPressable>
+        <StreakChip />
       </header>
 
       {/* ── Today in the calendar: after the greeting, before the prayers (owner request) ── */}

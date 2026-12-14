@@ -26,6 +26,7 @@ import { useDayScore, useLeaderboardStore, useLocalTotals } from '@/services/lea
 import { raceOf, verdictOf } from '@/services/selfRace';
 import { toArabicDigits } from '@/utils/arabicFormat';
 import { toast } from '@/store/toastStore';
+import { openChains } from '@/components/streaks/MilestoneMoment';
 import { openExternal } from '@/services/silatPhone';
 import { BUNDLE_VERSION, checkForUpdate, promptUpdate, updatesSupported } from '@/services/appUpdate';
 
@@ -208,7 +209,8 @@ function NumbersStrip() {
   }, [dailyProgress, computeOverallStreak]);
 
   const cells: { v: string; l: string; Icon: LucideIcon; tone: string; to: string }[] = [
-    { v: ar(days.streak), l: 'أيام متتالية', Icon: Flame, tone: 'text-gold-dark dark:text-gold-light', to: '/stats' },
+    // «سلاسلك» opens over the page (streaks/StreakHost), not a route.
+    { v: ar(days.streak), l: 'يوماً متصلاً', Icon: Flame, tone: 'text-gold-dark dark:text-gold-light', to: '#chains' },
     { v: ar(days.month), l: 'يوماً هذا الشهر', Icon: CalendarCheck, tone: 'text-teal dark:text-teal-light', to: '/stats' },
     { v: ar(model.got), l: 'وساماً', Icon: Award, tone: 'text-gold-dark dark:text-gold-light', to: '/badges' },
     { v: join && today ? ar(today.rank) : '—', l: 'ترتيبك اليوم', Icon: Trophy, tone: 'text-teal dark:text-teal-light', to: '/leaderboard' },
@@ -219,7 +221,7 @@ function NumbersStrip() {
         {cells.map(({ v, l, Icon, tone, to }, i) => (
           <HapticPressable
             key={l}
-            onClick={() => navigate(to)}
+            onClick={() => (to === '#chains' ? openChains() : navigate(to))}
             className={[
               'min-h-[76px] rounded-[var(--radius-inner)] px-1 py-2.5 flex flex-col items-center justify-center gap-0.5 hover:bg-teal/5',
               i > 0 ? 'border-s border-black/[0.05] dark:border-white/[0.06]' : '',

@@ -1,19 +1,42 @@
 import { useEffect, useMemo, useRef, useState } from 'react';
 import { useLocation } from 'react-router';
 import { create } from 'zustand';
-import { Feather } from 'lucide-react';
+import {
+  BarChart3, BookOpen, ClipboardCheck, Footprints, GraduationCap, HandCoins, HandHeart, HeartHandshake, Moon, RotateCcw, Sun,
+  Target, TrendingUp, type LucideIcon,
+} from 'lucide-react';
 import { motion, AnimatePresence } from '@/lib/motion';
 import { Button } from '@/components/ui/Button';
-import { OrnamentRule } from '@/components/ui/Ornament';
+import { Medallion, OrnamentRule, Star8 } from '@/components/ui/Ornament';
+import { Mosque } from '@/components/icons/Mosque';
+import { useToastStore } from '@/store/toastStore';
 import { useCloseOnBack } from '@/lib/overlayBack';
 import { useSettingsStore } from '@/store/settingsStore';
 import { useMindfulStore } from '@/store/mindfulStore';
 import { useAlertSound } from '@/services/notifications/DesktopNotificationService';
 import { lastDeepLinkTime } from '@/services/notifications/actions';
 import {
-  canShowMindful, composeMindful, contextForRoute, dayKey, nextVariant, recordShown, type MindfulContext,
+  canShowMindful, composeMindful, contextForRoute, dayKey, gendered, nextVariant, recordShown, type MindfulContext,
 } from '@/services/mindful';
-import { MINDFUL_KICKER, MINDFUL_REMINDERS } from '@/data/mindfulReminders';
+import { MINDFUL_KICKER, MINDFUL_REMINDERS, MINDFUL_STEPS } from '@/data/mindfulReminders';
+
+/** Each section's seal, so a reminder is known at a glance. */
+const ICON: Record<MindfulContext, LucideIcon> = {
+  open: Sun,
+  quran: BookOpen,
+  adhkar: HandHeart,
+  awrad: Target,
+  qiyam: Moon,
+  numbers: BarChart3,
+  programs: TrendingUp,
+  sadaqah: HandCoins,
+  silat: HeartHandshake,
+  prayer: Mosque,
+  study: Footprints,
+  review: ClipboardCheck,
+  qada: RotateCcw,
+  circles: GraduationCap,
+};
 
 const OPEN_DELAY_MS = 1500;
 const SECTION_DELAY_MS = 900;
@@ -154,20 +177,23 @@ function MindfulCard({
     return () => clearInterval(id);
   }, [done]);
 
-  // Owner 2026-11-18: it can't be closed or skipped before it is written in full —
-  // reading it whole is the point. Back/Esc do nothing until then (closeTopOverlay
-  // still consumes back, so nothing navigates underneath).
+  // Owner 2026-11-18: read whole before it closes; owner 2026-12-14: but never
+  // made to wait — a tap (or back/Esc) writes the rest at once, a second closes.
   const doneRef = useRef(done);
   doneRef.current = done;
+  const finish = () => setN(seg.total);
   useCloseOnBack(true, () => {
     if (doneRef.current) onClose();
+    else finish();
   });
   useEffect(() => {
     const prev = document.activeElement as HTMLElement | null;
     document.body.classList.add('modal-open');
     screen.current?.focus();
     const onKey = (e: KeyboardEvent) => {
-      if (e.key === 'Escape' && doneRef.current) onClose();
+      if (e.key !== 'Escape') return;
+      if (doneRef.current) onClose();
+      else setN(Number.MAX_SAFE_INTEGER);
     };
     window.addEventListener('keydown', onKey);
     return () => {
@@ -198,6 +224,18 @@ function MindfulCard({
 
   const kicker = MINDFUL_KICKER[ctx];
   const ayah = c.quote.kind === 'ayah';
+  const Icon = ICON[ctx];
+  const steps = MINDFUL_STEPS[ctx];
+  const step = gendered(steps[variant % steps.length], gender);
+  const intend = () => {
+    useToastStore.getState().push({
+      kind: 'success',
+      title: 'كُتبت لك نيّتها',
+      body: '«مَن همّ بحسنةٍ فلم يعملها كتبها الله له عنده حسنةً كاملة» متفق عليه',
+      durationMs: 4500,
+    });
+    onClose();
+  };
 
   return (
     <motion.div
@@ -207,47 +245,72 @@ function MindfulCard({
       aria-modal="true"
       aria-label={kicker}
       aria-describedby="mindful-text"
-      className="fixed inset-0 z-[45] overflow-y-auto overscroll-contain outline-none bg-cream/80 dark:bg-dark-bg/85 backdrop-blur-[6px]"
+      className="fixed inset-0 z-[45] overflow-y-auto overscroll-contain outline-none bg-cream/85 dark:bg-dark-bg/90 backdrop-blur-[6px]"
       initial={{ opacity: 0 }}
       animate={{ opacity: 1 }}
       exit={{ opacity: 0 }}
       transition={{ duration: 0.35 }}
+      onClick={() => !doneRef.current && finish()}
     >
+      <Star8 size={260} filled={false} className="pointer-events-none fixed -top-24 -end-24 text-gold/[0.12]" />
+      <Star8 size={180} filled={false} className="pointer-events-none fixed -bottom-16 -start-16 text-teal/[0.08]" />
       <div
-        className="min-h-full w-full max-w-xl mx-auto px-7 sm:px-10 flex flex-col justify-center"
-        style={{ paddingTop: 'calc(var(--safe-top) + 3rem)', paddingBottom: 'calc(var(--safe-bottom) + 2rem)' }}
+        className="relative min-h-full w-full max-w-xl mx-auto px-7 sm:px-10 flex flex-col justify-center"
+        style={{ paddingTop: 'calc(var(--safe-top) + 2.5rem)', paddingBottom: 'calc(var(--safe-bottom) + 2rem)' }}
       >
-        <p className="flex items-center gap-2 text-[13px] font-semibold tracking-wide text-gold-dark dark:text-gold-light">
-          <Feather size={15} aria-hidden />
-          {kicker}
-        </p>
+        <div className="flex items-center gap-3">
+          <Medallion size={52} tone="gold" className="text-gold-dark dark:text-gold-light">
+            <Icon size={20} strokeWidth={1.8} aria-hidden />
+          </Medallion>
+          <p className="text-[13.5px] font-bold text-gold-dark dark:text-gold-light">{kicker}</p>
+        </div>
 
         <div aria-hidden="true" className="mt-6">
           <p className="font-display text-[27px] sm:text-[32px] font-bold leading-tight text-teal-dark dark:text-teal-light">{typed(0)}</p>
           <p className="mt-4 text-[19px] sm:text-[21px] leading-[2] text-text-primary dark:text-text-on-dark text-pretty">{typed(1)}</p>
-          <OrnamentRule className={`my-6 transition-opacity duration-700 ${n >= (seg.ticks[2][0] ?? 0) ? 'opacity-100' : 'opacity-0'}`} />
-          <p
+          <figure
             className={[
-              'text-center text-text-primary dark:text-text-on-dark text-balance',
-              ayah ? 'font-quran text-[25px] sm:text-[29px] leading-[2.1]' : 'font-ornate text-[20px] sm:text-[23px] leading-[2]',
+              'mt-6 rounded-[var(--radius-card)] bg-white/70 dark:bg-dark-card/70 ring-1 ring-gold/30 px-5 py-4 transition-opacity duration-700',
+              n >= (seg.ticks[2][0] ?? 0) ? 'opacity-100' : 'opacity-0',
             ].join(' ')}
           >
-            {typed(2)}
-          </p>
-          <p className={`mt-2 text-center text-[13px] text-text-muted transition-opacity duration-700 ${done ? 'opacity-100' : 'opacity-0'}`}>
-            {c.quote.ref}
-          </p>
+            <p
+              className={[
+                'text-center text-text-primary dark:text-text-on-dark text-balance',
+                ayah ? 'font-quran text-[24px] sm:text-[28px] leading-[2.1]' : 'font-ornate text-[20px] sm:text-[22px] leading-[2]',
+              ].join(' ')}
+            >
+              {typed(2)}
+            </p>
+            <p className={`mt-1 text-center text-[13px] text-text-muted transition-opacity duration-700 ${done ? 'opacity-100' : 'opacity-0'}`}>
+              {c.quote.ref}
+            </p>
+          </figure>
         </div>
 
         <p id="mindful-text" className="sr-only">
-          {`${c.salutation} ${c.body} ${c.quote.text} (${c.quote.ref})`}
+          {`${c.salutation} ${c.body} ${c.quote.text} (${c.quote.ref}). خطوة اليوم: ${step}`}
         </p>
 
-        <div className={`mt-10 flex flex-col items-center gap-2 transition-opacity duration-500 ${done ? 'opacity-100' : 'opacity-0 pointer-events-none'}`}>
-          <Button onClick={onClose} className="min-w-48">
-            بإذن الله
-          </Button>
-        </div>
+        {done ? (
+          <motion.div className="mt-6 flex flex-col gap-4" initial={{ opacity: 0, y: 8 }} animate={{ opacity: 1, y: 0 }} transition={{ duration: 0.35 }}>
+            <OrnamentRule className="mx-10" />
+            <div className="rounded-[var(--radius-inner)] bg-teal/[0.08] dark:bg-teal/15 px-4 py-3">
+              <p className="text-[11.5px] font-bold text-teal dark:text-teal-light">خطوة اليوم</p>
+              <p className="mt-0.5 text-[15.5px] leading-relaxed text-text-primary dark:text-text-on-dark text-pretty">{step}</p>
+            </div>
+            <div className="flex flex-col items-center gap-1">
+              <Button onClick={intend} className="min-w-56">
+                نويتُها، بإذن الله
+              </Button>
+              <button type="button" onClick={onClose} className="min-h-11 px-4 text-[13px] font-semibold text-text-muted hover:text-text-secondary">
+                ليس الآن
+              </button>
+            </div>
+          </motion.div>
+        ) : (
+          <p className="mt-8 text-center text-[12px] text-text-muted">اضغط في أي مكان لإظهار النص كاملاً</p>
+        )}
       </div>
     </motion.div>
   );

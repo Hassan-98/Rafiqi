@@ -10,6 +10,7 @@ import { crownTitle, emblemOf, momentKey, newlyWon, streakText, topPeriod, type 
 import { crownKeys, useCrowns, useLeaderboardStore } from '@/services/leaderboard';
 import { useBadgeCelebrationStore } from '@/services/BadgeEngine';
 import { useSettingsStore } from '@/store/settingsStore';
+import { useToastStore } from '@/store/toastStore';
 import { toArabicDigits as ar } from '@/utils/arabicFormat';
 
 const TAB: Record<CrownPeriod, string> = { day: 'today', week: 'week', month: 'month' };
@@ -21,6 +22,9 @@ const MOMENT_SIZE: Record<CrownPeriod, number> = { day: 150, week: 112, month: 9
 /**
  * «توّجت بتاج الأسبوع» — once per (period, period key), the first time I take a
  * crown. Mounted on Home and «الترتيب»; waits for a badge celebration to clear.
+ * The day's crown alone is a toast (it can come every day: owner 2026-12-14,
+ * full-screen moments only for what matters); the week's and month's — and the
+ * day's when it comes with one of them — get the full moment.
  */
 export function CrownMoment() {
   const navigate = useNavigate();
@@ -35,9 +39,20 @@ export function CrownMoment() {
   // A beat after the page settles, never over another celebration.
   useEffect(() => {
     if (shown || !fresh.length || badgeBusy) return;
-    const t = setTimeout(() => setShown(fresh), 900);
+    const t = setTimeout(() => {
+      if (fresh.some((p) => p !== 'day')) return setShown(fresh);
+      const key = momentKey('day', crowns.day?.key ?? crownKeys().day);
+      useLeaderboardStore.setState((s) => ({ crownMoments: [...s.crownMoments.filter((k) => k !== key), key].slice(-40) }));
+      useToastStore.getState().push({
+        kind: 'success',
+        title: 'توّجت بتاج اليوم',
+        body: 'الأول في ترتيب اليوم حتى الآن، تقبّل الله',
+        durationMs: 4500,
+        action: { label: 'الترتيب', onPress: () => navigate('/leaderboard?tab=today') },
+      });
+    }, 900);
     return () => clearTimeout(t);
-  }, [fresh, shown, badgeBusy]);
+  }, [fresh, shown, badgeBusy, crowns, navigate]);
 
   const reduced = reduceSetting || (typeof window !== 'undefined' && window.matchMedia?.('(prefers-reduced-motion: reduce)').matches);
   useEffect(() => {

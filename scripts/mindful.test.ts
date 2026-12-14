@@ -1,10 +1,10 @@
 // sh: npx esbuild scripts/mindful.test.ts --bundle --format=esm --platform=node --alias:@=./src '--define:import.meta.env={"DEV":false,"PROD":true,"MODE":"test"}' --loader:.woff=empty --loader:.woff2=empty --loader:.ttf=empty --loader:.svg=empty --loader:.css=empty --outfile=.tmp-test/mindful.mjs && node .tmp-test/mindful.mjs
 import assert from 'node:assert/strict';
 import {
-  DAY_CAP, MINDFUL_DEFAULTS, QUIET_MS, canShowMindful, composeMindful, contextForRoute, dayKey, gendered, nextVariant, openMinuteFor, recordShown,
+  DAY_CAP, MINDFUL_DEFAULTS, QUIET_MS, SECTION_EVERY_DAYS, canShowMindful, composeMindful, contextForRoute, dayKey, gendered, nextVariant, openMinuteFor, recordShown,
   salutation, type MindfulData, type MindfulGate,
 } from '@/services/mindful';
-import { MINDFUL_KICKER, MINDFUL_REMINDERS, type MindfulContext } from '@/data/mindfulReminders';
+import { MINDFUL_KICKER, MINDFUL_REMINDERS, MINDFUL_STEPS, type MindfulContext } from '@/data/mindfulReminders';
 
 const at = (d: number, h = 9, m = 0) => new Date(2026, 10, d, h, m); // Nov 2026
 const OK: MindfulGate = { onboardingComplete: true, deepLinked: false, busy: false };
@@ -36,19 +36,21 @@ assert.equal(canShowMindful('quran', base({ firstSeen: '2026-11-16' }), OK, at(1
   assert.equal(canShowMindful('open', base(), OK, at(17, 21)), true, 'still today if the app was closed until evening');
 }
 
-// ── several a day, never the same kind twice ───────────────────────────────
+// ── few a day (owner 2026-12-14), never the same kind twice ─────────────────
 {
   let d = base();
   d = { ...d, ...recordShown(d, 'open', 0, at(17, 9)) };
   assert.equal(canShowMindful('open', d, OK, at(17, 18)), false, '«تذكرة اليوم» once a day');
-  assert.equal(canShowMindful('qiyam', d, OK, at(17, 9, 30)), false, `${QUIET_MS / 60000} min between any two`);
-  assert.equal(canShowMindful('qiyam', d, OK, at(17, 10)), true, 'another kind the same day');
-  d = { ...d, ...recordShown(d, 'qiyam', 0, at(17, 10)) };
+  assert.equal(canShowMindful('qiyam', d, OK, at(17, 11)), false, `${QUIET_MS / 3600000} hours between any two`);
+  assert.equal(canShowMindful('qiyam', d, OK, at(17, 12)), true, 'another kind the same day');
+  d = { ...d, ...recordShown(d, 'qiyam', 0, at(17, 12)) };
   assert.equal(canShowMindful('qiyam', d, OK, at(17, 22)), false, 'qiyam once a day');
-  for (const [i, ctx] of (['quran', 'adhkar', 'awrad'] as MindfulContext[]).entries()) d = { ...d, ...recordShown(d, ctx, 0, at(17, 11 + i)) };
   assert.equal(Object.values(d.lastByContext).filter((k) => k === '2026-11-17').length, DAY_CAP);
   assert.equal(canShowMindful('numbers', d, OK, at(17, 20)), false, `at most ${DAY_CAP} a day`);
-  assert.equal(canShowMindful('quran', d, OK, at(18, 9)), true, 'a new day: the same kinds again');
+  assert.equal(canShowMindful('open', d, OK, at(18, 13)), true, 'a new day: «تذكرة اليوم» again');
+  assert.equal(canShowMindful('quran', d, OK, at(18, 13)), true, 'a section not seen lately');
+  assert.equal(canShowMindful('qiyam', d, OK, at(19, 13)), false, `a section's own: once in ${SECTION_EVERY_DAYS} days`);
+  assert.equal(canShowMindful('qiyam', d, OK, at(20, 13)), true, `…and again after ${SECTION_EVERY_DAYS}`);
 }
 
 // ── rotation ─────────────────────────────────────────────────────────────
@@ -98,6 +100,16 @@ for (const ctx of Object.keys(MINDFUL_REMINDERS) as MindfulContext[]) {
       if (r.quote.kind === 'ayah') assert.match(r.quote.ref, /^\S+( \S+)?: [٠-٩–]+$/, `${ctx}#${i}: «سورة: رقم»`);
     });
   }
+}
+
+// ── «خطوة اليوم» ─────────────────────────────────────────────────────────
+for (const ctx of Object.keys(MINDFUL_REMINDERS) as MindfulContext[]) {
+  assert.ok(MINDFUL_STEPS[ctx]?.length >= 2, `${ctx}: steps`);
+  for (const t of MINDFUL_STEPS[ctx])
+    for (const g of ['male', 'female', null] as const) {
+      const step = gendered(t, g);
+      assert.ok(!/[{}|]/.test(step) && !/!/.test(step), `${ctx} ${g}: ${step}`);
+    }
 }
 
 // ── gender: salutation + agreement ───────────────────────────────────────

@@ -37,7 +37,7 @@ import {
   type BadgeModel,
   type BadgeSnapshot,
 } from '@/services/badgeMetrics';
-import { toast } from '@/store/toastStore';
+import { toast, useToastStore } from '@/store/toastStore';
 import { hapticsService } from './HapticsService';
 
 export type { BadgeItem, BadgeModel, TrackItem, TodayCombo, ComboPart } from '@/services/badgeMetrics';
@@ -157,11 +157,16 @@ export interface Celebration {
 /** Queue of unlock batches waiting for the in-app celebration (not persisted). */
 export const useBadgeCelebrationStore = create<{ queue: Celebration[]; mounted: number }>(() => ({ queue: [], mounted: 0 }));
 
+/** The rarity from which an unlock earns the full-screen celebration (a level-up always does). */
+const FULL_SCREEN_RARITY = RARITY_RANK.epic;
+
 /**
  * Unlocks every badge the metrics now satisfy. Each batch is celebrated ONCE
  * — in the celebration sheet when it is mounted (components/reminders/
- * BadgeCelebration), else by toast. A bulk unlock (the first run after new
- * badges ship) arrives as a single batch, rarest badge first.
+ * BadgeCelebration) and the batch is worth it (an epic or rarer badge, or a
+ * new level: owner 2026-12-14, full-screen moments only for what matters),
+ * else by a toast that opens the badges. A bulk unlock (the first run after
+ * new badges ship) arrives as a single batch, rarest badge first.
  */
 export function evaluateBadges(metrics: BadgeMetrics = currentBadgeMetrics()): BadgeDefinition[] {
   const store = useBadgeStore.getState();
@@ -178,10 +183,16 @@ export function evaluateBadges(metrics: BadgeMetrics = currentBadgeMetrics()): B
   const levelRank = levelAfter.rank > levelBefore.rank ? levelAfter.rank : undefined;
 
   const cel = useBadgeCelebrationStore.getState();
-  if (cel.mounted > 0) {
+  if (cel.mounted > 0 && (levelRank || RARITY_RANK[won[0].rarity] >= FULL_SCREEN_RARITY)) {
     useBadgeCelebrationStore.setState({ queue: [...cel.queue, { ids: won.map((x) => x.id), levelRank }] });
   } else {
-    toast.success(won.length > 1 ? `${toArabicDigits(won.length)} أوسمة جديدة` : 'وسام جديد', won[0].titleAr);
+    useToastStore.getState().push({
+      kind: 'success',
+      title: won.length > 1 ? `${toArabicDigits(won.length)} أوسمة جديدة` : 'وسام جديد',
+      body: won.length > 1 ? `${won[0].titleAr} ومعه ${toArabicDigits(won.length - 1)}` : won[0].titleAr,
+      durationMs: 4000,
+      action: { label: 'عرض', onPress: () => void (window.location.hash = '#/badges') },
+    });
     if (levelRank) toast.success(`ارتقيتَ إلى المستوى ${toArabicDigits(levelAfter.rank)}`, 'بارك الله في مداومتك');
   }
   void hapticsService.notify('success');

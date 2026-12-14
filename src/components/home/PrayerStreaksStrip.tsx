@@ -1,7 +1,8 @@
 import { useMemo } from 'react';
 import { useNavigate } from 'react-router';
-import { ChevronLeft, Flame } from 'lucide-react';
+import { ChevronLeft } from 'lucide-react';
 import { Card } from '@/components/ui/Card';
+import { ChainRing } from '@/components/streaks/ChainBeads';
 import { usePrayerLogStore, eachPrayerStreak, eachRawatibStreak } from '@/store/prayerLogStore';
 import { useBadgeStore } from '@/store/badgeStore';
 import { useBadgeMetrics } from '@/services/BadgeEngine';
@@ -111,15 +112,16 @@ function Row({
             aria-label={`${c.label}: ${arCount(c.current, ...c.unit)} متتالية`}
           >
             <span className="max-w-full truncate px-0.5 text-[10.5px] font-semibold text-text-secondary dark:text-text-on-dark/80">{c.label}</span>
-            <span
-              className={[
-                'inline-flex items-center gap-0.5 font-counter font-bold text-[14px] leading-none',
-                c.current > 0 ? 'text-gold-dark dark:text-gold-light' : 'text-text-muted/60',
-              ].join(' ')}
-            >
-              <Flame size={12} aria-hidden />
-              {toArabicDigits(c.current)}
-            </span>
+            <ChainRing current={c.current} size={38}>
+              <span
+                className={[
+                  'font-counter font-bold text-[13px] leading-none tabular-nums',
+                  c.current > 0 ? 'text-gold-dark dark:text-gold-light' : 'text-text-muted/60',
+                ].join(' ')}
+              >
+                {toArabicDigits(c.current)}
+              </span>
+            </ChainRing>
           </div>
         ))}
       </div>

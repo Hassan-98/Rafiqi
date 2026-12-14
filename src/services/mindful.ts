@@ -3,8 +3,9 @@
  * one, and how it reads for this reader. The UI (components/mindful) only
  * adds the live checks (app visible, no alert ringing, no dialog open).
  *
- *  (owner 2026-11-18: more, and several a day — but never the same kind twice)
- *  - each kind at most ONCE a day; at most DAY_CAP a day in all, QUIET_MS apart;
+ *  (owner 2026-12-14: they came too often — fewer, and each one richer)
+ *  - at most DAY_CAP a day in all, QUIET_MS apart; 'open' once a day, a
+ *    section's own at most once in SECTION_EVERY_DAYS;
  *  - 'open' («تذكرة اليوم»): from a random moment of the first half of the day
  *    (`openMinuteFor`, 05:30–12:00, new each day), on whatever screen is open;
  *  - a section: when that section is opened;
@@ -14,7 +15,7 @@
  *
  * Checked by scripts/mindful.test.ts.
  */
-import { format } from 'date-fns';
+import { differenceInCalendarDays, format, parseISO } from 'date-fns';
 import { MINDFUL_REMINDERS, type MindfulContext, type MindfulQuote } from '@/data/mindfulReminders';
 import type { Gender } from '@/store/settingsStore';
 
@@ -49,9 +50,11 @@ export const MINDFUL_DEFAULTS: MindfulData = {
 };
 
 /** Reminders a day, all kinds together. */
-export const DAY_CAP = 5;
+export const DAY_CAP = 2;
 /** Between any two reminders. */
-export const QUIET_MS = 45 * 60 * 1000;
+export const QUIET_MS = 3 * 60 * 60 * 1000;
+/** A section's own reminder comes back at most this often. */
+export const SECTION_EVERY_DAYS = 3;
 
 /** «تذكرة اليوم»'s moment: minutes after midnight, 05:30–12:00, stable through the day, new each day. */
 export function openMinuteFor(day: string): number {
@@ -118,7 +121,9 @@ export function canShowMindful(ctx: MindfulContext, d: MindfulData, gate: Mindfu
   if (!gate.onboardingComplete || gate.deepLinked || gate.busy) return false;
   const today = dayKey(now);
   if (!d.firstSeen || d.firstSeen >= today) return false;
-  if (d.lastByContext[ctx] === today) return false;
+  const last = d.lastByContext[ctx];
+  if (last === today) return false;
+  if (ctx !== 'open' && last && differenceInCalendarDays(now, parseISO(last)) < SECTION_EVERY_DAYS) return false;
   if (Object.values(d.lastByContext).filter((k) => k === today).length >= DAY_CAP) return false;
   if (d.lastShownAt && now.getTime() - d.lastShownAt < QUIET_MS) return false;
   return ctx !== 'open' || now.getHours() * 60 + now.getMinutes() >= openMinuteFor(today);
