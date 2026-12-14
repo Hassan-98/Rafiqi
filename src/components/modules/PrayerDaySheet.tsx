@@ -11,8 +11,11 @@ import {
   DUHA_RAKAAT_OPTIONS,
   duhaRakaatOf,
   fardCountOf,
+  sunnahDayOver,
   type PrayerCheckType,
 } from '@/store/prayerLogStore';
+import { useQadaStore } from '@/store/qadaStore';
+import { sunnahQadaId, type SunnahSlot } from '@/services/qadaPlan';
 import { useSettingsStore } from '@/store/settingsStore';
 import { hapticsService } from '@/services/HapticsService';
 import { toArabicDigits } from '@/utils/arabicFormat';
@@ -31,12 +34,23 @@ export const rakaat = (n: number) => (n === 2 ? 'ركعتان' : `${toArabicDigi
 const dayFmt = new Intl.DateTimeFormat('ar-EG', { weekday: 'long', day: 'numeric', month: 'long' });
 export const dayTitle = (dateKey: string) => dayFmt.format(new Date(`${dateKey}T12:00:00`));
 
+/** Was `slot` of `dateKey` logged after its day — a make-up (قضاء)? */
+export function useMadeUp(dateKey: string): (slot: SunnahSlot) => boolean {
+  const sunnahs = useQadaStore((s) => s.sunnahs);
+  return (slot) => sunnahs.some((r) => r.id === sunnahQadaId(slot, dateKey));
+}
+
+/** The small «قضاء» tag on a chip logged after its day. */
+export function QadaTag() {
+  return <span className="rounded-md bg-gold/20 px-1 text-[10px] font-bold text-gold-dark dark:text-gold-light">قضاء</span>;
+}
+
 /**
  * A sunnah / nafl PRAYER: a pill with its own round node (dashed gold, filled
  * with a check once prayed) — the same language as the Duha node, so a circle
- * always means «a prayer», unlike the «في المسجد» checkbox.
+ * always means «a prayer», unlike the «في المسجد» checkbox. `qada`: logged after its day.
  */
-export function SunnahChip({ label, done, onClick }: { label: string; done: boolean; onClick: () => void }) {
+export function SunnahChip({ label, done, qada, onClick }: { label: string; done: boolean; qada?: boolean; onClick: () => void }) {
   return (
     <motion.button
       type="button"
@@ -60,6 +74,7 @@ export function SunnahChip({ label, done, onClick }: { label: string; done: bool
         {done ? <Check size={11} strokeWidth={3.5} /> : null}
       </span>
       <span>{label}</span>
+      {done && qada ? <QadaTag /> : null}
     </motion.button>
   );
 }
@@ -147,7 +162,7 @@ export function MosqueChip({ done, onClick }: { done: boolean; onClick: () => vo
  * prayer pill, not the mosque tag), with a star node that fills once said.
  * `onRead` adds a joined «اقرأ» half that opens the reader for this prayer.
  */
-export function AdhkarChip({ done, onClick, onRead }: { done: boolean; onClick: () => void; onRead?: () => void }) {
+export function AdhkarChip({ done, qada, onClick, onRead }: { done: boolean; qada?: boolean; onClick: () => void; onRead?: () => void }) {
   return (
     <span
       className={[
@@ -176,6 +191,7 @@ export function AdhkarChip({ done, onClick, onRead }: { done: boolean; onClick: 
           {done ? <Check size={11} strokeWidth={3.5} /> : <Sparkles size={10} />}
         </span>
         <span>أذكار الصلاة</span>
+        {done && qada ? <QadaTag /> : null}
       </motion.button>
       {onRead ? (
         <button
@@ -210,17 +226,28 @@ export function PrayerExtras({
   showAdhkar?: boolean;
 }) {
   const entry = usePrayerLogStore((s) => s.log[dateKey]?.[prayer]);
+  const madeUp = useMadeUp(dateKey);
   // Friday's Jumu'ah (men): no قبلية, four after.
   const meta = sunnahRakaatOn(prayer, dateKey, male);
   return (
     <div className="flex flex-wrap items-center gap-1.5 mt-2">
       {meta.before > 0 ? (
-        <SunnahChip label={`القبلية ${rakaat(meta.before)}`} done={!!entry?.sunnahBefore} onClick={() => onToggle('sunnahBefore')} />
+        <SunnahChip
+          label={`القبلية ${rakaat(meta.before)}`}
+          done={!!entry?.sunnahBefore}
+          qada={madeUp(`${prayer}:sunnahBefore`)}
+          onClick={() => onToggle('sunnahBefore')}
+        />
       ) : null}
       {meta.after > 0 ? (
-        <SunnahChip label={`البعدية ${rakaat(meta.after)}`} done={!!entry?.sunnahAfter} onClick={() => onToggle('sunnahAfter')} />
+        <SunnahChip
+          label={`البعدية ${rakaat(meta.after)}`}
+          done={!!entry?.sunnahAfter}
+          qada={madeUp(`${prayer}:sunnahAfter`)}
+          onClick={() => onToggle('sunnahAfter')}
+        />
       ) : null}
-      {showAdhkar ? <AdhkarChip done={!!entry?.adhkar} onClick={() => onToggle('adhkar')} onRead={onRead} /> : null}
+      {showAdhkar ? <AdhkarChip done={!!entry?.adhkar} qada={madeUp(`${prayer}:adhkar`)} onClick={() => onToggle('adhkar')} onRead={onRead} /> : null}
       {male ? (
         <span className="ms-auto">
           <MosqueChip done={!!entry?.mosque} onClick={() => onToggle('mosque')} />
@@ -242,7 +269,9 @@ export function PrayerDaySheet({ dateKey, onClose }: { dateKey: string | null; o
   const duhaRakaat = usePrayerLogStore((s) => (dateKey ? duhaRakaatOf(s.duha[dateKey]) : 0));
   const duha = duhaRakaat > 0;
   const male = gender === 'male';
+  const madeUp = useMadeUp(dateKey ?? '');
   if (!dateKey) return null;
+  const over = sunnahDayOver(dateKey, null);
   const n = fardCountOf(day);
   const st = usePrayerLogStore.getState();
   const toggle = (p: PrayerName, t: PrayerCheckType) => {
@@ -267,6 +296,11 @@ export function PrayerDaySheet({ dateKey, onClose }: { dateKey: string | null; o
           <p className="text-center text-sm text-text-muted py-4">رفع الله عنكِ الحرج، وكتب لكِ أجر ما كنتِ تعملين.</p>
         ) : (
           <>
+            {over ? (
+              <p className="rounded-[var(--radius-inner)] bg-gold/10 px-3.5 py-2.5 text-[12px] leading-relaxed text-text-secondary dark:text-text-on-dark/80 text-pretty">
+                مضى هذا اليوم: الفروض تُسجَّل كما هي، أما السنن والضحى وأذكار الصلاة فتُسجَّل الآن قضاءً، ولها نصف نقاطها في الترتيب.
+              </p>
+            ) : null}
             <ul className="flex flex-col divide-y divide-black/[0.05] dark:divide-white/[0.06]">
               {PRAYERS_ORDER.map((p) => {
                 const done = !!day?.[p]?.fard;
@@ -297,6 +331,7 @@ export function PrayerDaySheet({ dateKey, onClose }: { dateKey: string | null; o
                           <SunnahChip
                             label="صلاة الضحى (نافلة)"
                             done={duha}
+                            qada={madeUp('duha')}
                             onClick={() => {
                               st.setDuha(dateKey, !duha);
                               void hapticsService.selection();

@@ -4,6 +4,7 @@ import { addDays, format, subDays } from 'date-fns';
 import { safeStorage } from './safeStorage';
 import { logActivity } from '@/store/activityLogStore';
 import { useProgressStore } from '@/store/progressStore';
+import { useQadaStore } from '@/store/qadaStore';
 import { dateKeyOf } from '@/services/statsService';
 import type { PrayerName } from '@/types';
 
@@ -149,6 +150,30 @@ interface PrayerLogState {
   clearDay: (dateKey: string) => void;
 }
 
+/**
+ * A sunnah logged once its day is over is a make-up (قضاء). The isha's
+ * (its sunnah, its adhkar) keeps until 4am — logged after praying late.
+ * ponytail: a fixed 4am, not the real fajr time; read the day's times if it matters.
+ */
+export function sunnahDayOver(dateKey: string, prayer: PrayerName | null, now = new Date()): boolean {
+  if (dateKey >= dateKeyOf(now)) return false;
+  return !(prayer === 'isha' && now.getHours() < 4 && dateKey === dateKeyOf(subDays(now, 1)));
+}
+
+const LATE_TYPES = ['sunnahBefore', 'sunnahAfter', 'adhkar'] as const;
+
+/** What changed in a day's sunnahs and adhkar after the day was over goes to the qada record. */
+function noteLate(dateKey: string, before: PrayerDayLog | undefined, after: PrayerDayLog | undefined) {
+  for (const p of PRAYERS_ORDER) {
+    if (!sunnahDayOver(dateKey, p)) continue;
+    for (const t of LATE_TYPES) {
+      const was = !!before?.[p]?.[t];
+      const is = !!after?.[p]?.[t];
+      if (was !== is) useQadaStore.getState().noteSunnah(`${p}:${t}`, dateKey, is ? 1 : -1);
+    }
+  }
+}
+
 /** progressStore's "prayers" record for one day follows the five fard. */
 function syncProgress(dateKey: string, n: number) {
   const progress = useProgressStore.getState();
@@ -200,6 +225,7 @@ export const usePrayerLogStore = create<PrayerLogState>()(
           return { log: { ...s.log, [dateKey]: day } };
         });
         if (!!before?.fard !== !!get().log[dateKey]?.[prayer]?.fard) syncProgress(dateKey, get().getFardCount(dateKey));
+        noteLate(dateKey, before ? { [prayer]: before } : undefined, { [prayer]: get().log[dateKey]?.[prayer] });
       },
 
       togglePrayer: (dateKey, prayer, type) => {
@@ -208,6 +234,7 @@ export const usePrayerLogStore = create<PrayerLogState>()(
       },
 
       setAllFard: (dateKey, done) => {
+        const before = get().log[dateKey];
         set((s) => {
           const day = { ...(s.log[dateKey] ?? {}) };
           for (const p of PRAYERS_ORDER) {
@@ -224,6 +251,7 @@ export const usePrayerLogStore = create<PrayerLogState>()(
           return { log: { ...s.log, [dateKey]: day } };
         });
         syncProgress(dateKey, done ? 5 : 0);
+        noteLate(dateKey, before, get().log[dateKey]);
       },
 
       setExcused: (dateKey, on) => {
@@ -240,12 +268,15 @@ export const usePrayerLogStore = create<PrayerLogState>()(
         if (on && !get().duha[dateKey] && dateKey === dateKeyOf(new Date())) {
           logActivity({ domain: 'prayer', refId: 'duha', title: 'صلاة الضحى', amount: 1, kind: 'complete' });
         }
+        const was = duhaRakaatOf(get().duha[dateKey]);
         set((s) => {
           const duha = { ...s.duha };
           if (on) duha[dateKey] = Math.max(2, Math.round(rakaat ?? lastDuhaRakaat(s.duha)));
           else delete duha[dateKey];
           return { duha };
         });
+        const delta = duhaRakaatOf(get().duha[dateKey]) - was;
+        if (delta && sunnahDayOver(dateKey, null)) useQadaStore.getState().noteSunnah('duha', dateKey, delta);
       },
 
       getDayLog: (dateKey) => get().log[dateKey] ?? {},
@@ -272,12 +303,14 @@ export const usePrayerLogStore = create<PrayerLogState>()(
       isFardComplete: (dateKey) => get().getFardCount(dateKey) >= 5,
 
       clearDay: (dateKey) => {
+        const before = get().log[dateKey];
         set((s) => {
           const next = { ...s.log };
           delete next[dateKey];
           return { log: next };
         });
         syncProgress(dateKey, 0);
+        noteLate(dateKey, before, undefined);
       },
     }),
     { name: 'myzikr:prayer-log', storage: safeStorage },

@@ -10,9 +10,11 @@ import { ArchMotif, SectionTitle } from '@/components/ui/Ornament';
 import { Segmented } from '@/components/study/studyUi';
 import { AddPrayersSheet, QadaPrayers } from '@/components/qada/QadaPrayers';
 import { AddFastsSheet, QadaFasts } from '@/components/qada/QadaFasts';
+import { QadaSunnahs, slotLabel } from '@/components/qada/QadaSunnahs';
 import { DeleteButton, dateInputClass } from '@/components/qada/qadaUi';
 import { useQadaStore } from '@/store/qadaStore';
 import { usePrayerLogStore } from '@/store/prayerLogStore';
+import { useSettingsStore } from '@/store/settingsStore';
 import { useCalendarPrefs } from '@/services/calendarEvents';
 import { notificationService } from '@/services/NotificationService';
 import { rescheduleQada } from '@/services/qadaReminders';
@@ -34,9 +36,9 @@ import {
 import { toArabicDigits } from '@/utils/arabicFormat';
 import { days as daysGen } from '@/services/insightsEngine';
 
-type Tab = 'prayers' | 'fasts' | 'history';
+type Tab = 'prayers' | 'fasts' | 'sunnahs' | 'history';
 
-const TABS: Tab[] = ['prayers', 'fasts', 'history'];
+const TABS: Tab[] = ['prayers', 'fasts', 'sunnahs', 'history'];
 
 /** One focal element: what remains, the overall ring, the Ramadan countdown, the verified text. */
 function QadaHero({ onAddPrayers, onAddFasts }: { onAddPrayers: () => void; onAddFasts: () => void }) {
@@ -208,13 +210,15 @@ function Suggestions() {
   );
 }
 
-/** What was paid, newest day first. */
+/** What was paid — and the sunnahs made up — newest day first. */
 function History() {
   const paid = useQadaStore((s) => s.paid);
+  const sunnahs = useQadaStore((s) => s.sunnahs);
+  const male = useSettingsStore((s) => s.gender) === 'male';
   const [limit, setLimit] = useState(30);
-  const days = Object.keys(paid).sort().reverse();
-  const totalPrayers = days.reduce((a, k) => a + QADA_PRAYERS.reduce((b, p) => b + (paid[k][p] ?? 0), 0), 0);
-  const totalFasts = days.filter((k) => (paid[k].fast ?? 0) > 0).length;
+  const days = [...new Set([...Object.keys(paid), ...sunnahs.map((r) => r.day)])].sort().reverse();
+  const totalPrayers = Object.keys(paid).reduce((a, k) => a + QADA_PRAYERS.reduce((b, p) => b + (paid[k][p] ?? 0), 0), 0);
+  const totalFasts = Object.keys(paid).filter((k) => (paid[k].fast ?? 0) > 0).length;
 
   if (!days.length) {
     return (
@@ -230,14 +234,17 @@ function History() {
     <section className="flex flex-col gap-2.5">
       <SectionTitle
         title="ما قضيته"
-        subtitle={[totalPrayers ? nPrayers(totalPrayers) : '', totalFasts ? `صيام ${daysGen(totalFasts)}` : ''].filter(Boolean).join(' و')}
+        subtitle={[totalPrayers ? nPrayers(totalPrayers) : '', totalFasts ? `صيام ${daysGen(totalFasts)}` : '', sunnahs.length ? `${toArabicDigits(sunnahs.length)} من السنن` : '']
+          .filter(Boolean)
+          .join(' و')}
       />
       <Card className="p-1.5 divide-y divide-black/[0.05] dark:divide-white/[0.06]">
         {days.slice(0, limit).map((k) => {
-          const d = paid[k];
+          const d = paid[k] ?? {};
           const parts = [
             ...QADA_PRAYERS.filter((p) => d[p]).map((p) => `${PRAYER_AR[p]}${(d[p] ?? 0) > 1 ? ` ${toArabicDigits(d[p]!)}` : ''}`),
             ...(d.fast ? ['صيام'] : []),
+            ...sunnahs.filter((r) => r.day === k).map((r) => `${slotLabel(r.slot, r.forDay, male)} (عن ${dayLabelAr(dateOf(r.forDay))})`),
           ];
           return (
             <div key={k} className="flex items-center gap-3 ps-3 pe-1 py-2">
@@ -245,15 +252,18 @@ function History() {
                 <p className="text-sm font-semibold text-text-primary dark:text-text-on-dark font-counter tabular-nums">{dayLabelAr(dateOf(k))}</p>
                 <p className="text-[11.5px] text-text-muted font-counter tabular-nums text-pretty">{parts.join('، ')}</p>
               </div>
-              <DeleteButton
-                label="حذف قضاء هذا اليوم"
-                message="يعود ما قضيته في هذا اليوم إلى ما عليك. ويبقى الصيام مسجّلاً في سجل الصيام."
-                onConfirm={() => useQadaStore.setState((s) => {
-                  const next = { ...s.paid };
-                  delete next[k];
-                  return { paid: next };
-                })}
-              />
+              {/* A made-up sunnah is taken back from its own day (the prayer sheet), not here. */}
+              {paid[k] ? (
+                <DeleteButton
+                  label="حذف قضاء هذا اليوم"
+                  message="يعود ما قضيته في هذا اليوم إلى ما عليك. ويبقى الصيام مسجّلاً في سجل الصيام."
+                  onConfirm={() => useQadaStore.setState((s) => {
+                    const next = { ...s.paid };
+                    delete next[k];
+                    return { paid: next };
+                  })}
+                />
+              ) : null}
             </div>
           );
         })}
@@ -356,10 +366,11 @@ export function QadaPage({ embedded = false }: { embedded?: boolean }) {
           options={[
             { value: 'prayers', label: 'الصلوات' },
             { value: 'fasts', label: 'الصيام' },
+            { value: 'sunnahs', label: 'السنن' },
             { value: 'history', label: 'ما قضيته' },
           ]}
         />
-        {tab === 'prayers' ? <QadaPrayers /> : tab === 'fasts' ? <QadaFasts /> : <History />}
+        {tab === 'prayers' ? <QadaPrayers /> : tab === 'fasts' ? <QadaFasts /> : tab === 'sunnahs' ? <QadaSunnahs /> : <History />}
       </div>
       <aside className="flex flex-col gap-6 min-w-0 lg:sticky lg:top-24">
         <Reminders />

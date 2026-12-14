@@ -74,12 +74,42 @@ export interface QadaSettings {
   ramadan: boolean;
 }
 
+/**
+ * A sunnah slot that can be made up: a prayer's rawatib or its أذكار, الضحى,
+ * قيام الليل, الوتر. Persisted in record ids — never rename one.
+ */
+export type SunnahSlot = `${PrayerName}:${'sunnahBefore' | 'sunnahAfter' | 'adhkar'}` | 'duha' | 'qiyam' | 'witr';
+
+/**
+ * What of a past day's sunnah was logged after its day was over (owner
+ * 2026-12-14: «لا تسمح بتسجيل سنة فائتة إلا بنقاط أقل وتكون كقضاء»). One
+ * record per slot and missed day; `rakaat` is the part logged late (a rawatib
+ * slot or the adhkar: 1, the whole of it). Scored on `day`, the day it was
+ * made up, at SUNNAH_QADA_SHARE of its on-time value (leaderboardScore).
+ */
+export interface SunnahQada {
+  /** `${slot}@${forDay}` (sunnahQadaId). */
+  id: string;
+  slot: SunnahSlot;
+  /** The day it belonged to. */
+  forDay: string;
+  /** The day it was made up. */
+  day: string;
+  rakaat: number;
+  at: number;
+}
+
+export const SUNNAH_QADA_SHARE = 0.5;
+export const sunnahQadaId = (slot: SunnahSlot, forDay: string): string => `${slot}@${forDay}`;
+
 export interface QadaData {
   debts: QadaDebt[];
   paid: Record<string, PaidDay>;
   /** Suggestion keys the user answered: `ex:<day>` (excused day), `log:<day>` (prayer log). */
   dismissed: string[];
   settings: QadaSettings;
+  /** Sunnahs made up after their day (2026-12-14; absent in older copies). */
+  sunnahs?: SunnahQada[];
 }
 
 export const DEFAULT_SETTINGS: QadaSettings = { perDay: 5, daily: false, time: '09:00', ramadan: true };

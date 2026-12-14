@@ -5,6 +5,7 @@
  */
 import assert from 'node:assert/strict';
 import { scoreDay, wirdWeight, LB, type ScoreInput, type WirdInput } from '@/services/leaderboardScore';
+import { SUNNAH_QADA_SHARE, type SunnahQada } from '@/services/qadaPlan';
 import { CHORES, choreOf, choresFor } from '@/data/houseChores';
 import type { MushafiSession } from '@/store/mushafiStore';
 import { briefAdhkar, eveningAdhkar, morningAdhkar, sleepAdhkar } from '@/data/adhkar';
@@ -381,6 +382,27 @@ const range = (a: number, z: number) => Array.from({ length: z - a + 1 }, (_, i)
   // The men's side reaches the cooking's top.
   const top = (f: 'male' | 'female') => Math.max(...live.filter((c) => c.for === f).flatMap((c) => c.kinds!.map((k) => k.points)));
   assert.ok(top('male') >= top('female'), 'men\'s top points match the women\'s');
+}
+
+// ── قضاء السنن (owner 2026-12-14): a sunnah logged after its day is made up at half, on the make-up day ──
+{
+  const sq = (slot: SunnahQada['slot'], forDay: string, day: string, rakaat = 1): SunnahQada => ({ id: `${slot}@${forDay}`, slot, forDay, day, rakaat, at: 0 });
+  const s = base();
+  s.prayerLog = { [Y]: { fajr: { fard: true, sunnahBefore: true }, dhuhr: { fard: true, sunnahBefore: true } } };
+  s.duha = { [Y]: 8 };
+  s.qiyam = { [Y]: { nightKey: Y, rakaat: 0, witr: true, loggedAt: 0 } };
+  const onTime = (k: string) => scoreDay(s, k).parts.reduce((n, p) => n + (['rawatib', 'duha', 'qiyam'].includes(p.id) ? p.points : 0), 0);
+  // Before: all of Y on time — fajr 2 + dhuhr 4 rakaat, duha 8, a legacy night (0 → 2 rakaat) + witr.
+  assert.equal(onTime(Y), 6 * LB.rawatib + 8 * LB.duha + 2 * LB.qiyam + LB.witr);
+  // Dhuhr's sunnah, 4 of the duha and the witr were logged on K, after Y was over.
+  s.qada = { debts: [], paid: {}, sunnahs: [sq('dhuhr:sunnahBefore', Y, K), sq('duha', Y, K, 4), sq('witr', Y, K)] };
+  assert.equal(onTime(Y), 2 * LB.rawatib + 4 * LB.duha, 'Y keeps only the on-time part (a witr-only night is no legacy 2)');
+  const made = (4 * LB.rawatib + 4 * LB.duha + LB.witr) * SUNNAH_QADA_SHARE;
+  assert.equal(part(s, 'qadaSunnah', K), Math.round(made), 'K earns half of what was made up');
+  assert.ok(made < 4 * LB.rawatib + 4 * LB.duha + LB.witr, 'never the on-time value');
+  // Taken back on Y (no longer logged): nothing is paid for it.
+  s.prayerLog[Y]!.dhuhr = { fard: true };
+  assert.equal(part(s, 'qadaSunnah', K), Math.round((4 * LB.duha + LB.witr) * SUNNAH_QADA_SHARE));
 }
 
 console.log('leaderboardScore: all checks passed');

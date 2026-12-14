@@ -106,7 +106,7 @@ export interface BadgeSnapshot {
   /** «صلة الرحم وبرّ الوالدين» (silatStore). */
   silat?: { people: import('@/store/silatModel').Person[]; entries: import('@/store/silatModel').SilatEntry[] };
   /** «قضاء ما فات» (qadaStore) — private: only totals ever leave the device. */
-  qada?: Pick<import('@/services/qadaPlan').QadaData, 'debts' | 'paid'>;
+  qada?: Pick<import('@/services/qadaPlan').QadaData, 'debts' | 'paid' | 'sunnahs'>;
   /** «برامج التدرّج» (programsStore runs). */
   programs?: import('@/store/programsModel').ProgramRun[];
   /** «محاسبة الجمعة»: reviews by Friday (completed? kept last week's resolve?) and each Friday's ticked sunan. */
@@ -592,7 +592,8 @@ export function computeBadgeMetrics(s: BadgeSnapshot): BadgeMetrics {
     const last = paidFasts[owedSoFar - 1];
     if (last && last < keyOf(dueDateOf(year, s.hijriOffset))) ramadanSettled++;
   }
-  const qadaOn = (k: string) => Object.values(qada.paid[k] ?? {}).some((n) => (n ?? 0) > 0);
+  const sunnahQadaDays = new Set((qada.sunnahs ?? []).map((r) => r.day));
+  const qadaOn = (k: string) => sunnahQadaDays.has(k) || Object.values(qada.paid[k] ?? {}).some((n) => (n ?? 0) > 0);
 
   const value: Record<BadgeMetric, number> = {
     overall_streak: overall.current,

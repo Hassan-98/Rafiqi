@@ -3,7 +3,7 @@ import { Minus, Plus, MoonStar, Trash2 } from 'lucide-react';
 import { BottomSheet } from '@/components/ui/BottomSheet';
 import { Button } from '@/components/ui/Button';
 import { Toggle } from '@/components/ui/Toggle';
-import { useQiyamStore, type QiyamNight } from '@/store/qiyamStore';
+import { qiyamNightKey, useQiyamStore, type QiyamNight } from '@/store/qiyamStore';
 import { hapticsService } from '@/services/HapticsService';
 import { toArabicDigits } from '@/utils/arabicFormat';
 import { nightName } from './nightWindow';
@@ -65,6 +65,11 @@ export function QiyamLogSheet({ open, onClose, nightKey, existing, initial, onSa
   return (
     <BottomSheet open={open} onClose={onClose} title={`قيام ${nightName(nightKey)}`}>
       <div className="flex flex-col gap-5">
+        {nightKey < qiyamNightKey() ? (
+          <p className="rounded-[var(--radius-inner)] bg-gold/10 px-3.5 py-2.5 text-[12px] leading-relaxed text-text-secondary dark:text-text-on-dark/80 text-pretty">
+            مضت هذه الليلة: ما تضيفه الآن يُسجَّل قضاءً، وله نصف نقاطه في الترتيب. «كان ﷺ إذا فاتته الصلاة من الليل من وجعٍ أو غيره صلّى من النهار ثنتي عشرة ركعة» رواه مسلم.
+          </p>
+        ) : null}
         <section className="flex flex-col gap-2.5">
           <p className="text-sm font-semibold text-text-secondary dark:text-text-on-dark/80">عدد الركعات</p>
           <div className="grid grid-cols-6 gap-2">

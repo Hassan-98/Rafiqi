@@ -2,14 +2,18 @@ import { create } from 'zustand';
 import { persist } from 'zustand/middleware';
 import { safeStorage } from '@/store/safeStorage';
 import { useProgressStore } from '@/store/progressStore';
+import { toast } from '@/store/toastStore';
 import {
   DEFAULT_SETTINGS,
   keyOf,
+  sunnahQadaId,
   type FastDebt,
   type PrayerDebt,
   type QadaData,
   type QadaKind,
   type QadaSettings,
+  type SunnahQada,
+  type SunnahSlot,
 } from '@/services/qadaPlan';
 
 export type NewDebt = Omit<PrayerDebt, 'id' | 'at'> | Omit<FastDebt, 'id' | 'at'>;
@@ -17,6 +21,13 @@ export type NewDebt = Omit<PrayerDebt, 'id' | 'at'> | Omit<FastDebt, 'id' | 'at'
 const makeId = () => `${Date.now().toString(36)}${Math.floor(Math.random() * 1e6).toString(36)}`;
 
 interface QadaState extends QadaData {
+  sunnahs: SunnahQada[];
+  /**
+   * A past day's sunnah logged (`delta` > 0) or taken back (< 0) after its day
+   * was over — called by the prayer and qiyam stores, so every path (sheets,
+   * Home, programs) records it as قضاء. Never call it for an on-time log.
+   */
+  noteSunnah: (slot: SunnahSlot, forDay: string, delta: number) => void;
   addDebt: (d: NewDebt) => string;
   removeDebt: (id: string) => void;
   /** +1 (or −1) of a prayer or the fast on a day (default today). Never below 0. */
@@ -33,11 +44,12 @@ interface QadaState extends QadaData {
  */
 export const useQadaStore = create<QadaState>()(
   persist(
-    (set) => ({
+    (set, get) => ({
       debts: [],
       paid: {},
       dismissed: [],
       settings: DEFAULT_SETTINGS,
+      sunnahs: [],
 
       addDebt: (d) => {
         const id = makeId();
@@ -60,6 +72,16 @@ export const useQadaStore = create<QadaState>()(
           return { paid };
         }),
 
+      noteSunnah: (slot, forDay, delta) => {
+        const id = sunnahQadaId(slot, forDay);
+        const prev = get().sunnahs.find((x) => x.id === id);
+        const rakaat = Math.max(0, (prev?.rakaat ?? 0) + delta);
+        if (rakaat === (prev?.rakaat ?? 0)) return;
+        const rest = get().sunnahs.filter((x) => x.id !== id);
+        set({ sunnahs: rakaat ? [{ id, slot, forDay, day: prev?.day ?? keyOf(new Date()), rakaat, at: Date.now() }, ...rest] : rest });
+        if (!prev) toast.success('سُجّلت قضاءً، تقبّل الله', 'مضى يومها، فلها نصف نقاطها في الترتيب');
+      },
+
       dismiss: (keys) => set((s) => ({ dismissed: [...new Set([...s.dismissed, ...keys])] })),
 
       setSettings: (patch) => set((s) => ({ settings: { ...s.settings, ...patch } })),
@@ -67,10 +89,10 @@ export const useQadaStore = create<QadaState>()(
     {
       name: 'myzikr:qada',
       storage: safeStorage,
-      partialize: (s) => ({ debts: s.debts, paid: s.paid, dismissed: s.dismissed, settings: s.settings }),
+      partialize: (s) => ({ debts: s.debts, paid: s.paid, dismissed: s.dismissed, settings: s.settings, sunnahs: s.sunnahs }),
       merge: (persisted, current) => {
         const p = (persisted ?? {}) as Partial<QadaData>;
-        return { ...current, ...p, settings: { ...DEFAULT_SETTINGS, ...p.settings } };
+        return { ...current, ...p, sunnahs: p.sunnahs ?? [], settings: { ...DEFAULT_SETTINGS, ...p.settings } };
       },
     },
   ),

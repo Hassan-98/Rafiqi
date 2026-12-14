@@ -11,9 +11,12 @@
  * prayed at 3am raises the score of the day before.
  * An excused day (حيض/نفاس) credits the five fard: the board must not rank a
  * woman down for a day Allah excused her — her breakdown never leaves the device.
+ * A sunnah logged after its day was over (qadaStore.sunnahs) is a make-up: its
+ * day keeps only the on-time part, and the day it was made up earns
+ * SUNNAH_QADA_SHARE of it (owner 2026-12-14).
  */
 import { format } from 'date-fns';
-import { duhaRakaatOf, rawatibRakaatOf, PRAYERS_ORDER } from '@/store/prayerLogStore';
+import { duhaRakaatOf, rawatibOn, rawatibRakaatOf, PRAYERS_ORDER } from '@/store/prayerLogStore';
 import { eveningAdhkar, morningAdhkar, postPrayerAdhkar, sleepAdhkar, briefAdhkar, recitedSeconds } from '@/data/adhkar';
 import { postPrayerItems } from '@/components/adhkar/postPrayer';
 import { quranTypeStats, sessionCredit, sessionStats } from '@/store/mushafiStore';
@@ -21,7 +24,7 @@ import { QURAN_TYPE_IDS } from '@/data/quranTypes';
 import { chorePoints } from '@/data/houseChores';
 import { silatPointsOn } from '@/store/silatModel';
 import { CLOSENESS_TIERS, CONTACT, RECONCILE_POINTS, SILAT_DAY_MAX, gatheringPoints, pointsFor, pointsRange, type ContactType } from '@/data/silatContent';
-import { qadaPointsOn, QADA_POINTS } from '@/services/qadaPlan';
+import { qadaPointsOn, QADA_POINTS, SUNNAH_QADA_SHARE, type SunnahQada } from '@/services/qadaPlan';
 import { programPointsOn, PROGRAM_POINTS } from '@/store/programsModel';
 import { fridayReviewPointsOn, REVIEW_POINTS } from '@/services/fridayReview';
 import type { BadgeSnapshot } from '@/services/badgeMetrics';
@@ -118,6 +121,11 @@ export const LB_RULES: { title: string; rules: LbRule[] }[] = [
         label: 'قيام الليل، لكل ركعة',
         points: `${LB.qiyam}`,
         note: `حتى ${LB.qiyamMax} ركعة · الوتر +${LB.witr} · في الثلث الأخير +${LB.lastThird}`,
+      },
+      {
+        label: 'سنة أو نافلة تقضيها بعد يومها',
+        points: `${Math.round(SUNNAH_QADA_SHARE * 100)}٪`,
+        note: 'الرواتب والضحى والقيام والوتر وأذكار الصلاة إذا سُجّلت بعد مضيّ يومها: تُحسب قضاءً في يوم قضائها، بنصف نقاطها',
       },
     ],
   },
@@ -256,6 +264,17 @@ function lessonPoints(c: CircleInput, l: CircleInput['log'][number]): number {
   return (Math.min(mins, LB.studyMaxMin) / 10) * LB.studyPer10 + inPerson;
 }
 
+/** The on-time value of what a make-up record covers — 0 once it is no longer logged. */
+function lateValue(s: ScoreInput, r: SunnahQada): number {
+  if (r.slot === 'duha') return Math.min(r.rakaat, duhaRakaatOf(s.duha[r.forDay]), LB.duhaMax) * LB.duha;
+  if (r.slot === 'qiyam') return Math.min(r.rakaat, s.qiyam[r.forDay]?.rakaat ?? 0, LB.qiyamMax) * LB.qiyam;
+  if (r.slot === 'witr') return s.qiyam[r.forDay]?.witr ? LB.witr : 0;
+  const [p, type] = r.slot.split(':') as [PrayerName, 'sunnahBefore' | 'sunnahAfter' | 'adhkar'];
+  if (!s.prayerLog[r.forDay]?.[p]?.[type]) return 0;
+  if (type === 'adhkar') return (AFTER_SECONDS[p] / 60) * LB.wirdPerMinute;
+  return (rawatibOn(r.forDay, s.gender === 'male').find((x) => x.prayer === p && x.type === type)?.rakaat ?? 0) * LB.rawatib;
+}
+
 export function scoreDay(s: ScoreInput, k: string): DayScore {
   const parts: ScorePart[] = [];
   const add = (id: string, label: string, points: number) => {
@@ -264,6 +283,11 @@ export function scoreDay(s: ScoreInput, k: string): DayScore {
   };
   const day = s.prayerLog[k];
   const recited = (secs: number) => (secs / 60) * LB.wirdPerMinute;
+  // This day's sunnahs logged after it was over: their value leaves this day (made up below, on the day of the make-up).
+  const late = (s.qada?.sunnahs ?? []).filter((r) => r.forDay === k);
+  const lateOf = (test: (r: SunnahQada) => boolean) => late.filter(test).reduce((n, r) => n + lateValue(s, r), 0);
+  const isAdhkar = (r: SunnahQada) => r.slot.endsWith(':adhkar');
+  const isRawatib = (r: SunnahQada) => r.slot.includes(':sunnah');
 
   // ── الصلاة ──
   if (s.excused[k]) add('fard', 'الفروض (يوم عذر)', 5 * LB.fard);
@@ -277,17 +301,24 @@ export function scoreDay(s: ScoreInput, k: string): DayScore {
     PRAYERS_ORDER.reduce((n, p) => n + (bonus(p) ? (HEAVY.includes(p) ? LB.mosqueHeavy : LB.mosque) : 0), 0),
   );
   // From the prayer log (ticked there or read here), each prayer's set by its length.
-  add('after', 'أذكار بعد الصلاة', recited(PRAYERS_ORDER.reduce((n, p) => n + (day?.[p]?.adhkar ? AFTER_SECONDS[p] : 0), 0)));
-  add('rawatib', 'السنن الرواتب', rawatibRakaatOf(day, k, s.gender === 'male') * LB.rawatib);
-  add('duha', 'الضحى', Math.min(duhaRakaatOf(s.duha[k]), LB.duhaMax) * LB.duha);
+  add('after', 'أذكار بعد الصلاة', recited(PRAYERS_ORDER.reduce((n, p) => n + (day?.[p]?.adhkar ? AFTER_SECONDS[p] : 0), 0)) - lateOf(isAdhkar));
+  add('rawatib', 'السنن الرواتب', rawatibRakaatOf(day, k, s.gender === 'male') * LB.rawatib - lateOf(isRawatib));
+  add('duha', 'الضحى', Math.min(duhaRakaatOf(s.duha[k]), LB.duhaMax) * LB.duha - lateOf((r) => r.slot === 'duha'));
 
   // ── قيام الليل (the night of this evening) ──
   const night = s.qiyam[k];
   if (night) {
-    // rakaat 0 = logged before the count was kept → the minimum, two.
-    const rak = Math.min(night.rakaat || 2, LB.qiyamMax);
-    add('qiyam', 'قيام الليل', rak * LB.qiyam + (night.witr ? LB.witr : 0) + (s.lastThirdNights.includes(k) ? LB.lastThird : 0));
+    // rakaat 0 = logged before the count was kept → the minimum, two (not a night made up with its witr alone).
+    const rak = Math.min(night.rakaat || (late.length ? 0 : 2), LB.qiyamMax);
+    const full = rak * LB.qiyam + (night.witr ? LB.witr : 0) + (s.lastThirdNights.includes(k) ? LB.lastThird : 0);
+    add('qiyam', 'قيام الليل', full - lateOf((r) => r.slot === 'qiyam' || r.slot === 'witr'));
   }
+  // ── قضاء السنن: made up on this day, for the days they were missed ──
+  add(
+    'qadaSunnah',
+    'قضاء السنن والنوافل',
+    (s.qada?.sunnahs ?? []).reduce((n, r) => n + (r.day === k && r.forDay !== k ? lateValue(s, r) * SUNNAH_QADA_SHARE : 0), 0),
+  );
 
   // ── الصيام ──
   if (s.dailyProgress[k]?.modules?.some((m) => m.moduleId === 'fasting' && m.completed)) add('fasting', 'الصيام', LB.fasting);

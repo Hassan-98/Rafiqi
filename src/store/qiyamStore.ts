@@ -4,6 +4,16 @@ import { format, subDays } from 'date-fns';
 import { safeStorage } from './safeStorage';
 import { useProgressStore } from './progressStore';
 import { logActivity } from './activityLogStore';
+import { useQadaStore } from './qadaStore';
+
+/** A past night logged (or changed) once its night is over is a make-up (قضاء): note what changed. */
+function noteLate(nightKey: string, prev: QiyamNight | undefined, next: Pick<QiyamNight, 'rakaat' | 'witr'> | undefined) {
+  if (nightKey >= qiyamNightKey()) return;
+  const qada = useQadaStore.getState();
+  const rak = (next?.rakaat ?? 0) - (prev?.rakaat ?? 0);
+  if (rak) qada.noteSunnah('qiyam', nightKey, rak);
+  if (!!next?.witr !== !!prev?.witr) qada.noteSunnah('witr', nightKey, next?.witr ? 1 : -1);
+}
 
 /**
  * قيام الليل — one record per NIGHT, not per calendar day. A night belongs to
@@ -58,12 +68,14 @@ export const useQiyamStore = create<QiyamState>()(
         set((s) => ({
           nights: { ...s.nights, [nightKey]: { ...entry, nightKey, loggedAt: Date.now() } },
         }));
+        noteLate(nightKey, prev, entry);
         // Keep the shared day record (streaks, badges, overall rate) in step,
         // on the SAME night key.
         useProgressStore.getState().markModuleComplete('qiyam', 1, nightKey);
       },
 
       removeNight: (nightKey = qiyamNightKey()) => {
+        noteLate(nightKey, get().nights[nightKey], undefined);
         set((s) => {
           const nights = { ...s.nights };
           delete nights[nightKey];
