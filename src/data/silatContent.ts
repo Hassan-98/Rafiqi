@@ -291,8 +291,8 @@ export const CONTACT: Record<ContactType, ContactDef> = {
       { id: 'hajj', label: 'حجّ عن{ه}', points: 15 },
     ],
   },
-  /** One entry per person met: half a visit each, × closeness like every deed (gatheringPoints). */
-  gathering: { label: 'اجتماع عائلي', done: 'لقيت{ه} في اجتماع العائلة', points: 4 },
+  /** One entry per person met: 6 each, × closeness like every deed (gatheringPoints). */
+  gathering: { label: 'اجتماع عائلي', done: 'لقيت{ه} في اجتماع العائلة', points: 6 },
   encounter: {
     label: 'مقابلة', done: 'لقيت{ه} وسلّمت علي{ه}', points: 3,
     kinds: [
@@ -369,9 +369,9 @@ export const pointsFor = (t: ContactType, relation: string, kind?: string): numb
   Math.max(1, Math.round(basePoints(t, kind) * CLOSENESS_TIERS[closenessTier(relation)].weight));
 
 /**
- * «اجتماع عائلي»: many met at once, so half a visit each, by the same
- * closeness weights as every deed — parents 4, siblings 3, uncles 3, cousins 2,
- * neighbours and friends 1 (owner 2026-12-14; was parents 5, uncles 4, siblings 3, rest 1).
+ * «اجتماع عائلي»: 6 for each one met, by the same closeness weights as every
+ * deed — parents 6, siblings 5, uncles 4, cousins 3, neighbours and friends 2
+ * (owner 2026-12-14; was parents 5, uncles 4, siblings 3, rest 1).
  */
 export const gatheringPoints = (relation: string): number => pointsFor('gathering', relation);
 
