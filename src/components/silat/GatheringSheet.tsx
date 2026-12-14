@@ -14,7 +14,7 @@ import { Avatar, logGathering } from './silatUi';
 
 /**
  * «اجتماع عائلي»: tick who was there; each gets a 'gathering' contact (their
- * rhythm is kept) worth gatheringPoints — by closeness: the parents 5, siblings 4, uncles/aunts 3, cousins 2, the rest 1.
+ * rhythm is kept) worth gatheringPoints — half a visit × closeness, like every deed.
  */
 export function GatheringSheet({ open, onClose }: { open: boolean; onClose: () => void }) {
   const gender = useSettingsStore((s) => s.gender);

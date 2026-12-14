@@ -291,8 +291,8 @@ export const CONTACT: Record<ContactType, ContactDef> = {
       { id: 'hajj', label: 'حجّ عن{ه}', points: 15 },
     ],
   },
-  /** One entry per person met; `points` is the base — the real share is gatheringPoints. */
-  gathering: { label: 'اجتماع عائلي', done: 'لقيت{ه} في اجتماع العائلة', points: 1 },
+  /** One entry per person met: half a visit each, × closeness like every deed (gatheringPoints). */
+  gathering: { label: 'اجتماع عائلي', done: 'لقيت{ه} في اجتماع العائلة', points: 4 },
   encounter: {
     label: 'مقابلة', done: 'لقيت{ه} وسلّمت علي{ه}', points: 3,
     kinds: [
@@ -352,27 +352,28 @@ export const closenessTier = (relation: string): number => {
   const i = NEAR.findIndex((ids) => ids.includes(relation));
   return i >= 0 ? i : categoryOfRelation(relation) === 'kin' ? 3 : 4;
 };
-/** Each tier's share of a deed's points, and its words for «كيف تُحتسب النقاط». */
-export const CLOSENESS_TIERS: { label: string; weight: number }[] = [
-  { label: 'الوالدان', weight: 1.5 },
-  { label: 'الإخوة والأبناء والأجداد', weight: 1.25 },
-  { label: 'الأعمام والعمّات والأخوال والخالات وأبناء الإخوة', weight: 1 },
-  { label: 'أبناء العم والخال وباقي الأرحام', weight: 0.75 },
-  { label: 'الجيران والأصدقاء', weight: 0.5 },
-];
-
 /**
- * «اجتماع عائلي»: many met at once, so not a visit each — by closeness: the
- * parents 5, siblings 4, uncles and aunts 3, cousins 2, everyone else 1
- * (owner 2026-12-14; was parents 5, uncles 4, siblings 3, rest 1).
+ * Each tier's share of a deed's points, and its words for «كيف تُحتسب النقاط».
+ * A third below the first cut (150/125/100/75/50, owner 2026-12-14).
  */
-export const gatheringPoints = (relation: string): number => 5 - closenessTier(relation);
+export const CLOSENESS_TIERS: { label: string; weight: number }[] = [
+  { label: 'الوالدان', weight: 1 },
+  { label: 'الإخوة والأبناء والأجداد', weight: 0.83 },
+  { label: 'الأعمام والعمّات والأخوال والخالات وأبناء الإخوة', weight: 0.67 },
+  { label: 'أبناء العم والخال وباقي الأرحام', weight: 0.5 },
+  { label: 'الجيران والأصدقاء', weight: 0.33 },
+];
 
 /** A deed's points for this person: its effort × how near they are (owner 2026-12-14). */
 export const pointsFor = (t: ContactType, relation: string, kind?: string): number =>
-  t === 'gathering'
-    ? gatheringPoints(relation)
-    : Math.max(1, Math.round(basePoints(t, kind) * CLOSENESS_TIERS[closenessTier(relation)].weight));
+  Math.max(1, Math.round(basePoints(t, kind) * CLOSENESS_TIERS[closenessTier(relation)].weight));
+
+/**
+ * «اجتماع عائلي»: many met at once, so half a visit each, by the same
+ * closeness weights as every deed — parents 4, siblings 3, uncles 3, cousins 2,
+ * neighbours and friends 1 (owner 2026-12-14; was parents 5, uncles 4, siblings 3, rest 1).
+ */
+export const gatheringPoints = (relation: string): number => pointsFor('gathering', relation);
 
 /** «٤–١٠» for a type with kinds, else its one number — for this person. */
 export function pointsRange(t: ContactType, relation: string): string {

@@ -8,7 +8,7 @@ import { useSettingsStore } from '@/store/settingsStore';
 import { useSilatStore } from '@/store/silatStore';
 import { dayKey, parseKey, shiftKey } from '@/store/studyModel';
 import {
-  CLOSENESS_TIERS, CONTACT, CONTACT_GROUPS, RECONCILE_POINTS, SILAT_DAY_MAX, gatheringPoints, groupOf, pointsRange, type ContactGroupId,
+  CLOSENESS_TIERS, CONTACT, CONTACT_GROUPS, RECONCILE_POINTS, SILAT_DAY_MAX, groupOf, pointsRange, type ContactGroupId,
 } from '@/data/silatContent';
 import {
   countsBetween, coverageStreak, displayName, reachRanking, silatPointsOn, sinceText, sumCounts, weekCoverage,
@@ -156,7 +156,7 @@ export function InsightsView() {
                 <span className="flex flex-wrap gap-x-3.5 gap-y-1 text-[13px]">
                   {g.types.map((t) => (
                     <span key={t} className="text-text-primary dark:text-text-on-dark">
-                      {CONTACT[t].label} <span className="font-counter tabular-nums font-bold text-gold-dark dark:text-gold-light">{ar(t === 'gathering' ? `${gatheringPoints('neighbor')}–${gatheringPoints('mother')}` : pointsRange(t, 'uncleP'))}</span>
+                      {CONTACT[t].label} <span className="font-counter tabular-nums font-bold text-gold-dark dark:text-gold-light">{ar(pointsRange(t, 'uncleP'))}</span>
                     </span>
                   ))}
                 </span>
