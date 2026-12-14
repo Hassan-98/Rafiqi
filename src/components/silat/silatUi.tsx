@@ -2,16 +2,16 @@ import type { ReactNode } from 'react';
 import { Capacitor } from '@capacitor/core';
 import { Share } from '@capacitor/share';
 import {
-  Flower2, Footprints, Gift, HandCoins, HandHeart, HandHelping, Handshake, HeartHandshake, House, Mic, MessageCircle,
-  Moon, PartyPopper, Phone, ScrollText, Soup, Stethoscope, Tent, Trees, Users, UtensilsCrossed, Video, Wallet,
-  type LucideIcon,
+  Baby, DoorOpen, Flower2, Footprints, Gift, Hand, HandCoins, HandHeart, HandHelping, Handshake, HeartHandshake, House,
+  Lightbulb, Mic, MessageCircle, Moon, PartyPopper, Phone, Plane, ScrollText, Soup, Stethoscope, Tent, Trees, Users,
+  UtensilsCrossed, Video, Wallet, type LucideIcon,
 } from 'lucide-react';
 import { ProgressRing } from '@/components/ui/ProgressRing';
 import { toast, useToastStore } from '@/store/toastStore';
 import { useSilatStore } from '@/store/silatStore';
 import { useSettingsStore } from '@/store/settingsStore';
 import { dayKey } from '@/store/studyModel';
-import { CONTACT, RECONCILE_POINTS, TYPE_TEXT, isContact, pointsFor, withPronoun, type ContactType, type SilatText } from '@/data/silatContent';
+import { CONTACT, RECONCILE_POINTS, TYPE_TEXT, isContact, kindOf, pointsFor, withPronoun, type ContactType, type SilatText } from '@/data/silatContent';
 import { countsFor, displayName, isFemale, milestoneOf, othersText, reconcileEntry, repairing, type Person, type PersonStatus } from '@/store/silatModel';
 import { toArabicDigits as ar } from '@/utils/arabicFormat';
 
@@ -38,6 +38,11 @@ export const TYPE_ICON: Record<ContactType, LucideIcon> = {
   debt: ScrollText,
   hajj: Tent,
   gathering: Users,
+  encounter: Hand,
+  host: DoorOpen,
+  farewell: Plane,
+  kids: Baby,
+  advice: Lightbulb,
 };
 
 /** Deeds (du'a, asking after, what reaches one who has died) wear gold; contact wears the accent. */
@@ -168,25 +173,27 @@ export function LinkOut({
  * after a broken tie adds RECONCILE_POINTS), then a person's milestone
  * («هذه صلتك العاشرة له») or, for the day's first of its kind, its fadl.
  */
-export function logContact(p: Person, type: ContactType, extra?: { note?: string; durationMin?: number; at?: number }): string {
+export function logContact(p: Person, type: ContactType, extra?: { note?: string; durationMin?: number; at?: number; kind?: string }): string {
   const st = useSilatStore.getState();
   const gender = useSettingsStore.getState().gender;
   const female = isFemale(p, gender);
   const at = extra?.at ?? Date.now();
   const day = dayKey(at);
-  const repeat = st.entries.some((e) => e.personId === p.id && e.type === type && e.day === day);
+  // The day counts each type once per person, its best kind (silatPointsOn): a repeat adds only what it beats.
+  const before = Math.max(0, ...st.entries.filter((e) => e.personId === p.id && e.type === type && e.day === day).map((e) => pointsFor(type, p.relation, e.kind)));
   const firstOfKind = !st.entries.some((e) => e.type === type && e.day === day);
   const firstAfterRift = repairing(p) && countsFor(p, type) && !reconcileEntry(p, st.entries);
   const nth = !p.deceased && countsFor(p, type) ? st.entries.filter((e) => e.personId === p.id && countsFor(p, e.type)).length + 1 : 0;
   const milestone = nth ? milestoneOf(nth) : null;
   const id = st.log(p.id, type, extra);
-  const pts = (repeat ? 0 : pointsFor(type, p.relation)) + (firstAfterRift ? RECONCILE_POINTS : 0);
+  const pts = Math.max(0, pointsFor(type, p.relation, extra?.kind) - before) + (firstAfterRift ? RECONCILE_POINTS : 0);
+  const k = kindOf(type, extra?.kind);
   const fadl = firstOfKind ? TYPE_TEXT[type] : undefined;
   const more = milestone ? withPronoun(`هذه صلتك ${milestone} ل{ه}، بارك الله فيك`, female) : fadl ? `${fadl.quran ? `﴿${fadl.text}﴾` : fadl.text} ${fadl.source}` : '';
   useToastStore.getState().push({
     kind: 'success',
     title: firstAfterRift ? `وصلتَ ما انقطع، تقبّل الله · +${ar(pts)}` : `تقبّل الله${pts ? ` · +${ar(pts)}` : ''}`,
-    body: `${withPronoun(CONTACT[type].done, female)} — ${displayName(p, gender)}${more ? ` · ${more}` : ''}`,
+    body: `${withPronoun(CONTACT[type].done, female)}${k ? ` (${withPronoun(k.label, female)})` : ''} — ${displayName(p, gender)}${more ? ` · ${more}` : ''}`,
     durationMs: more ? 7000 : 5000,
     action: { label: 'تراجع', onPress: () => useSilatStore.getState().removeEntry(id) },
   });

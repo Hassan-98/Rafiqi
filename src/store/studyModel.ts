@@ -235,6 +235,14 @@ export function shiftKey(key: string, n: number): string {
   return dayKey(addDays(parseKey(key), n));
 }
 
+/** This moment's clock time on day `key` (never later than now): a past day's log keeps a sensible hour. */
+export function nowOn(key: string): number {
+  const n = new Date();
+  const d = parseKey(key);
+  d.setHours(n.getHours(), n.getMinutes(), n.getSeconds());
+  return Math.min(d.getTime(), n.getTime());
+}
+
 /** `day` (any time) at local HH:mm. */
 export function atTime(day: Date, hhmm: string): Date {
   const [h, m] = hhmm.split(':').map(Number);

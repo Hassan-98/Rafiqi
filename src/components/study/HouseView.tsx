@@ -10,14 +10,14 @@ import { Card } from '@/components/ui/Card';
 import { SectionTitle } from '@/components/ui/Ornament';
 import { useHouseStore } from '@/store/houseStore';
 import { useSettingsStore } from '@/store/settingsStore';
-import { clockAr, dayKey } from '@/store/studyModel';
+import { clockAr, dayHeadingAr, dayKey, nowOn } from '@/store/studyModel';
 import {
   GROUP_LABEL, MEALS, MEAL_LABEL, chorePoints, choresFor, entryLabel, pointsRange, type Chore, type ChoreGroup,
   type HouseMeal,
 } from '@/data/houseChores';
 import { toArabicDigits as ar } from '@/utils/arabicFormat';
 import { toast } from '@/store/toastStore';
-import { Field, Pill, useNow } from './studyUi';
+import { DayPick, Field, Pill, useNow } from './studyUi';
 
 const ICON: Record<string, LucideIcon> = {
   cook: CookingPot,
@@ -68,10 +68,12 @@ const mealNow = (): HouseMeal => {
   return h < 11 ? 'breakfast' : h < 17 ? 'lunch' : 'dinner';
 };
 
-/** Log a chore for today, with its «تقبّل الله» toast — the tab and Home's reminder. */
-export function logChore(chore: string, kind?: string, meal?: HouseMeal) {
-  useHouseStore.getState().log(chore, kind, meal);
-  toast.success(`تقبّل الله · +${ar(chorePoints({ chore, kind }))}`, entryLabel({ chore, kind, meal }));
+/** Log a chore (today, or day `day`), with its «تقبّل الله» toast — the tab and Home's reminder. */
+export function logChore(chore: string, kind?: string, meal?: HouseMeal, day?: string) {
+  const past = day && day !== dayKey(Date.now()) ? day : undefined;
+  useHouseStore.getState().log(chore, kind, meal, past ? nowOn(past) : undefined);
+  const label = entryLabel({ chore, kind, meal });
+  toast.success(`تقبّل الله · +${ar(chorePoints({ chore, kind }))}`, past ? `${label} · ${dayHeadingAr(past, Date.now())}` : label);
 }
 
 /** Pick the kind (and the meal, for cooking) of a chore that has several. */
@@ -121,7 +123,8 @@ export function KindSheet({ chore, onClose, onPick }: { chore: Chore | null; onC
 /**
  * «مهام المنزل»: tap what you did today — cooking (meal × size), laundry,
  * dishes, cleaning, the children, shopping, repairs… — each by its effort on
- * «الترتيب» (data/houseChores.ts). Today's list with its points below.
+ * «الترتيب» (data/houseChores.ts). The day picker logs into a past day too;
+ * that day's list with its points below.
  */
 export function HouseView() {
   const gender = useSettingsStore((s) => s.gender);
@@ -130,9 +133,19 @@ export function HouseView() {
   const remove = useHouseStore((s) => s.remove);
   const now = useNow();
   const today = dayKey(now);
-  const todays = entries.filter((e) => e.day === today);
+  const [day, setDay] = useState(today);
+  // A day key picked yesterday-evening is still right after midnight; only «اليوم» follows the clock.
+  const [pinned, setPinned] = useState(false);
+  const shown = pinned ? day : today;
+  const isToday = shown === today;
+  const dayWord = isToday ? 'اليوم' : dayHeadingAr(shown, now);
+  const todays = entries.filter((e) => e.day === shown);
   const total = todays.reduce((n, e) => n + chorePoints(e), 0);
   const [pick, setPick] = useState<Chore | null>(null);
+  const pickDay = (k: string) => {
+    setDay(k);
+    setPinned(k !== today);
+  };
 
   return (
     <>
@@ -148,7 +161,7 @@ export function HouseView() {
         </span>
         <span className="flex flex-col items-end shrink-0">
           <span className="font-counter text-2xl font-bold tabular-nums text-gold-dark dark:text-gold-light leading-none">{ar(total)}</span>
-          <span className="text-[10.5px] text-text-muted mt-1">نقاط اليوم</span>
+          <span className="text-[10.5px] text-text-muted mt-1">{isToday ? 'نقاط اليوم' : `نقاط ${dayWord}`}</span>
         </span>
       </Card>
 
@@ -157,6 +170,7 @@ export function HouseView() {
           title="سجّل ما أنجزته"
           subtitle={female ? 'اختاري المهمة ثم قدرها — لكلٍّ نقاطها في الترتيب' : 'اختر المهمة ثم قدرها — لكلٍّ نقاطها في الترتيب'}
         />
+        <DayPick value={shown} onChange={pickDay} />
         {grouped(choresFor(gender)).map(([group, chores]) => (
           <div key={group} role="group" aria-labelledby={`house-${group}`} className="flex flex-col gap-1.5">
             <h3 id={`house-${group}`} className="px-1 pt-1 text-xs font-semibold text-text-secondary dark:text-text-on-dark/75">
@@ -188,7 +202,7 @@ export function HouseView() {
       </section>
 
       <section className="flex flex-col gap-2.5">
-        <SectionTitle title="أنجزته اليوم" subtitle={todays.length ? `${ar(todays.length)} من مهام البيت` : undefined} />
+        <SectionTitle title={`أنجزته ${dayWord}`} subtitle={todays.length ? `${ar(todays.length)} من مهام البيت` : undefined} />
         {todays.length ? (
           <Card className="p-1.5">
             <ul className="flex flex-col">
@@ -213,7 +227,13 @@ export function HouseView() {
           </Card>
         ) : (
           <p className="text-[12.5px] text-text-muted text-pretty">
-            {female ? 'لم تسجّلي شيئاً اليوم بعد — اضغطي المهمة حين تُنجزينها.' : 'لم تسجّل شيئاً اليوم بعد — اضغط المهمة حين تُنجزها.'}
+            {isToday
+              ? female
+                ? 'لم تسجّلي شيئاً اليوم بعد — اضغطي المهمة حين تُنجزينها.'
+                : 'لم تسجّل شيئاً اليوم بعد — اضغط المهمة حين تُنجزها.'
+              : female
+                ? `لا شيء مسجّل ${dayWord} — اختاري ما أنجزتِه من الأعلى فيُسجَّل له.`
+                : `لا شيء مسجّل ${dayWord} — اختر ما أنجزته من الأعلى فيُسجَّل له.`}
           </p>
         )}
       </section>
@@ -222,7 +242,7 @@ export function HouseView() {
         chore={pick}
         onClose={() => setPick(null)}
         onPick={(kind, meal) => {
-          if (pick) logChore(pick.id, kind, meal);
+          if (pick) logChore(pick.id, kind, meal, shown);
           setPick(null);
         }}
       />

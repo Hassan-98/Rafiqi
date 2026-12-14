@@ -22,7 +22,7 @@ interface SilatState {
   updatePerson: (id: string, patch: Partial<Person>) => void;
   /** Tombstone — see Person.deletedAt. */
   removePerson: (id: string) => void;
-  log: (personId: string, type: ContactType, extra?: Partial<Pick<SilatEntry, 'note' | 'durationMin' | 'at' | 'auto'>>) => string;
+  log: (personId: string, type: ContactType, extra?: Partial<Pick<SilatEntry, 'note' | 'durationMin' | 'at' | 'auto' | 'kind'>>) => string;
   removeEntry: (id: string) => void;
   /** Put a removed entry back (the «تراجع» of a delete). */
   restoreEntry: (e: SilatEntry) => void;

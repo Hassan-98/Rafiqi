@@ -18,6 +18,8 @@ import { useI18n } from '@/hooks/useI18n';
 import { hapticsService } from '@/services/HapticsService';
 import { pickCustomSound } from '@/services/customSound';
 import { toArabicDigits } from '@/utils/arabicFormat';
+import { DayPick } from '@/components/study/studyUi';
+import { dayHeadingAr } from '@/store/studyModel';
 import type { SoundKey } from '@/services/notifications/sounds';
 import type { CustomHabit } from '@/types';
 
@@ -55,7 +57,8 @@ const FIELD =
   'w-full min-h-12 rounded-[var(--radius-inner)] bg-cream-dark/55 dark:bg-dark-surface px-4 text-base text-text-primary dark:text-text-on-dark placeholder:text-text-muted focus:outline-none focus:ring-2 focus:ring-teal/40';
 
 /**
- * Custom habits: today's check-list plus create/edit with per-habit reminder
+ * Custom habits: the day's check-list (today, or any past day from the
+ * calendar, to fill in a forgotten one) plus create/edit with per-habit reminder
  * times and ringtone. Each habit's done state is stored in progressStore under
  * the habit's own id (what Home's «ملخص اليوم» and the habits stats read), and
  * the aggregate 'habits' module rate follows it.
@@ -67,8 +70,13 @@ export function CustomHabitsModule() {
   const unmarkModuleComplete = useProgressStore((s) => s.unmarkModuleComplete);
   const setModuleRate = useProgressStore((s) => s.setModuleRate);
   const todayKey = format(new Date(), 'yyyy-MM-dd');
-  const todayModules = useProgressStore((s) => s.dailyProgress[todayKey]?.modules);
-  const isDone = (id: string) => !!todayModules?.find((m) => m.moduleId === id)?.completed;
+  // A picked past day stays put; «اليوم» follows the clock past midnight.
+  const [pastDay, setPastDay] = useState<string | null>(null);
+  const dayK = pastDay ?? todayKey;
+  const isToday = dayK === todayKey;
+  const dayWord = isToday ? 'اليوم' : dayHeadingAr(dayK, Date.now());
+  const dayModules = useProgressStore((s) => s.dailyProgress[dayK]?.modules);
+  const isDone = (id: string) => !!dayModules?.find((m) => m.moduleId === id)?.completed;
 
   const [sheetOpen, setSheetOpen] = useState(false);
   const [editing, setEditing] = useState<CustomHabit | null>(null);
@@ -83,12 +91,12 @@ export function CustomHabitsModule() {
   const toggleHabit = (habit: CustomHabit) => {
     const wasDone = isDone(habit.id);
     void hapticsService.impact(wasDone ? 'light' : 'medium');
-    if (wasDone) unmarkModuleComplete(habit.id);
-    else markModuleComplete(habit.id, 1);
+    if (wasDone) unmarkModuleComplete(habit.id, dayK);
+    else markModuleComplete(habit.id, 1, dayK);
     const doneNow = doneCount + (wasDone ? -1 : 1);
-    setModuleRate('habits', total > 0 ? doneNow / total : 0);
+    setModuleRate('habits', total > 0 ? doneNow / total : 0, dayK);
     if (!wasDone && doneNow === total && total > 0) {
-      markModuleComplete('habits', 1);
+      markModuleComplete('habits', 1, dayK);
       setBlessing(true);
     }
   };
@@ -157,7 +165,7 @@ export function CustomHabitsModule() {
       removeCustomHabit(toDelete.id);
       const left = customHabits.filter((h) => h.id !== toDelete.id);
       const doneLeft = left.filter((h) => isDone(h.id)).length;
-      setModuleRate('habits', left.length > 0 ? doneLeft / left.length : 0);
+      setModuleRate('habits', left.length > 0 ? doneLeft / left.length : 0, dayK);
     }
     setToDelete(null);
   };
@@ -179,8 +187,8 @@ export function CustomHabitsModule() {
               {total === 0
                 ? 'ابدأ أول عادة'
                 : doneCount === total
-                  ? 'أتممت عادات اليوم'
-                  : `بقي ${toArabicDigits(total - doneCount)} من عادات اليوم`}
+                  ? `أتممت عادات ${dayWord}`
+                  : `بقي ${toArabicDigits(total - doneCount)} من عادات ${dayWord}`}
             </p>
             <p className="text-xs text-text-muted mt-0.5">القليل الدائم خير من الكثير المنقطع</p>
           </div>
@@ -207,7 +215,11 @@ export function CustomHabitsModule() {
         />
       ) : (
         <section className="flex flex-col gap-2.5">
-          <SectionTitle title="عادات اليوم" subtitle="اضغط العادة لتسجيلها، ومرة أخرى للإلغاء" />
+          <SectionTitle
+            title={`عادات ${dayWord}`}
+            subtitle={isToday ? 'اضغط العادة لتسجيلها، ومرة أخرى للإلغاء' : 'نسيت تسجيل عادة؟ اضغطها فتُسجَّل لذلك اليوم'}
+          />
+          <DayPick value={dayK} onChange={(k) => setPastDay(k === todayKey ? null : k)} />
           <Card className="p-1.5 divide-y divide-black/[0.05] dark:divide-white/[0.06]">
             {customHabits.map((habit) => {
               const done = isDone(habit.id);
@@ -245,7 +257,7 @@ export function CustomHabitsModule() {
                         {times.map((x) => toArabicDigits(x)).join('، ')}
                       </p>
                     ) : (
-                      <p className="text-[11px] text-text-muted mt-0.5">{done ? 'تمت اليوم' : 'يومياً'}</p>
+                      <p className="text-[11px] text-text-muted mt-0.5">{done ? `تمت ${dayWord}` : 'يومياً'}</p>
                     )}
                   </button>
 

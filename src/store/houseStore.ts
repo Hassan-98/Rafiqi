@@ -11,7 +11,8 @@ const makeId = () => `${Date.now().toString(36)}${Math.floor(Math.random() * 1e6
 interface HouseState {
   /** Newest first. */
   entries: HouseEntry[];
-  log: (chore: string, kind?: string, meal?: HouseMeal) => string;
+  /** `at` places it on a past day (defaults to now). */
+  log: (chore: string, kind?: string, meal?: HouseMeal, at?: number) => string;
   remove: (id: string) => void;
 }
 
@@ -20,10 +21,10 @@ export const useHouseStore = create<HouseState>()(
   persist(
     (set) => ({
       entries: [],
-      log: (chore, kind, meal) => {
-        const at = Date.now();
+      log: (chore, kind, meal, when) => {
+        const at = Math.min(when ?? Date.now(), Date.now());
         const e: HouseEntry = { id: makeId(), chore, kind, meal, day: dayKey(at), at };
-        set((s) => ({ entries: [e, ...s.entries].slice(0, MAX_ENTRIES) }));
+        set((s) => ({ entries: [e, ...s.entries].sort((a, b) => b.at - a.at).slice(0, MAX_ENTRIES) }));
         return e.id;
       },
       remove: (id) => set((s) => ({ entries: s.entries.filter((e) => e.id !== id) })),

@@ -3,11 +3,11 @@ import type { ReactNode } from 'react';
 import { Capacitor } from '@capacitor/core';
 import { Browser } from '@capacitor/browser';
 import {
-  BookOpen, BookText, Globe, GraduationCap, HeartHandshake, Languages, Link2, Mic, ScrollText, Scale, Sparkles, Landmark,
+  BookOpen, BookText, CalendarDays, Globe, GraduationCap, HeartHandshake, Languages, Link2, Mic, ScrollText, Scale, Sparkles, Landmark,
 } from 'lucide-react';
 import type { LucideIcon } from 'lucide-react';
 import { Mosque } from '@/components/icons/Mosque';
-import { PLATFORM_LABEL, type Platform, type StudySubject, type TaskPriority } from '@/store/studyModel';
+import { PLATFORM_LABEL, dayHeadingAr, dayKey, shiftKey, type Platform, type StudySubject, type TaskPriority } from '@/store/studyModel';
 
 /**
  * Platform identity. Brand hues come from Tailwind's built-in palette (not the
@@ -210,21 +210,62 @@ export function Pill({
   disabled?: boolean;
 }) {
   return (
-    <button
-      type="button"
-      aria-pressed={active}
-      disabled={disabled}
-      onClick={onClick}
-      className={[
-        'min-h-9 px-3 rounded-xl text-[13px] font-semibold whitespace-nowrap transition-colors duration-200 disabled:opacity-40',
-        active
-          ? 'bg-[image:var(--gradient-teal)] text-on-accent shadow-[var(--shadow-xs)]'
-          : 'bg-cream-dark/60 dark:bg-white/[0.06] text-text-secondary dark:text-text-on-dark/80 hover:bg-teal/10',
-        className,
-      ].join(' ')}
-    >
+    <button type="button" aria-pressed={active} disabled={disabled} onClick={onClick} className={[pillClass(active), className].join(' ')}>
       {children}
     </button>
+  );
+}
+
+const pillClass = (active: boolean) =>
+  [
+    'min-h-9 px-3 rounded-xl text-[13px] font-semibold whitespace-nowrap transition-colors duration-200 disabled:opacity-40',
+    active
+      ? 'bg-[image:var(--gradient-teal)] text-on-accent shadow-[var(--shadow-xs)]'
+      : 'bg-cream-dark/60 dark:bg-white/[0.06] text-text-secondary dark:text-text-on-dark/80 hover:bg-teal/10',
+  ].join(' ');
+
+/**
+ * The day a log goes to: «اليوم» · «أمس» · any earlier day from the calendar
+ * (the platform's own date picker). `value` is a day key, never after today.
+ */
+export function DayPick({ value, onChange, className = '' }: { value: string; onChange: (key: string) => void; className?: string }) {
+  const now = Date.now();
+  const today = dayKey(now);
+  const yesterday = shiftKey(today, -1);
+  const other = value !== today && value !== yesterday;
+  return (
+    <div role="group" aria-label="يوم التسجيل" className={['flex flex-wrap items-center gap-1.5', className].join(' ')}>
+      <Pill active={value === today} onClick={() => onChange(today)}>
+        اليوم
+      </Pill>
+      <Pill active={value === yesterday} onClick={() => onChange(yesterday)}>
+        أمس
+      </Pill>
+      <label className={[pillClass(other), 'relative inline-flex items-center gap-1.5 cursor-pointer'].join(' ')}>
+        <CalendarDays size={14} aria-hidden />
+        {other ? dayHeadingAr(value, now) : 'يوم آخر'}
+        <input
+          type="date"
+          max={today}
+          value={other ? value : ''}
+          onChange={(e) => {
+            const k = e.target.value;
+            if (k && k <= today) onChange(k);
+          }}
+          onClick={(e) => {
+            // Android opens its picker on the tap itself; desktop Chromium only from the field's icon.
+            if (Capacitor.isNativePlatform()) return;
+            try {
+              e.currentTarget.showPicker();
+            } catch {
+              /* the field still takes typing */
+            }
+          }}
+          aria-label="اختر يوماً سابقاً من التقويم"
+          className="absolute inset-0 w-full h-full opacity-0 cursor-pointer"
+        />
+      </label>
+    </div>
   );
 }
 

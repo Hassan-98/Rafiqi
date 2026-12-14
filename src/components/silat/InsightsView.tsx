@@ -7,7 +7,9 @@ import { useNow } from '@/components/study/studyUi';
 import { useSettingsStore } from '@/store/settingsStore';
 import { useSilatStore } from '@/store/silatStore';
 import { dayKey, parseKey, shiftKey } from '@/store/studyModel';
-import { CONTACT, CONTACT_GROUPS, RECONCILE_POINTS, SILAT_DAY_MAX, groupOf, type ContactGroupId } from '@/data/silatContent';
+import {
+  CLOSENESS_TIERS, CONTACT, CONTACT_GROUPS, RECONCILE_POINTS, SILAT_DAY_MAX, gatheringPoints, groupOf, pointsRange, type ContactGroupId,
+} from '@/data/silatContent';
 import {
   countsBetween, coverageStreak, displayName, reachRanking, silatPointsOn, sinceText, sumCounts, weekCoverage,
   weekStartKey, weeklyByType, type Person, type TypeCounts,
@@ -145,7 +147,7 @@ export function InsightsView() {
       </section>
 
       <section className="flex flex-col gap-2.5">
-        <SectionTitle title="كيف تُحتسب النقاط" subtitle="في «الترتيب»، بحسب الجهد" />
+        <SectionTitle title="كيف تُحتسب النقاط" subtitle="في «الترتيب»، بحسب الجهد وقُرب القرابة" />
         <Card className="p-1.5">
           <ul className="flex flex-col divide-y divide-black/[0.04] dark:divide-white/[0.05]">
             {CONTACT_GROUPS.map((g) => (
@@ -154,7 +156,7 @@ export function InsightsView() {
                 <span className="flex flex-wrap gap-x-3.5 gap-y-1 text-[13px]">
                   {g.types.map((t) => (
                     <span key={t} className="text-text-primary dark:text-text-on-dark">
-                      {CONTACT[t].label} <span className="font-counter tabular-nums font-bold text-gold-dark dark:text-gold-light">{ar(CONTACT[t].points)}</span>
+                      {CONTACT[t].label} <span className="font-counter tabular-nums font-bold text-gold-dark dark:text-gold-light">{ar(t === 'gathering' ? `${gatheringPoints('neighbor')}–${gatheringPoints('mother')}` : pointsRange(t, 'uncleP'))}</span>
                     </span>
                   ))}
                 </span>
@@ -163,6 +165,17 @@ export function InsightsView() {
             <li className="flex items-center justify-between px-3 py-2 text-[13px]">
               <span className="text-text-primary dark:text-text-on-dark">أول صلة بعد قطيعة</span>
               <span className="font-counter tabular-nums font-bold text-gold-dark dark:text-gold-light">+{ar(RECONCILE_POINTS)}</span>
+            </li>
+            <li className="flex flex-col gap-1 px-3 py-2.5">
+              <span className="text-[11.5px] font-semibold text-text-muted">بقدر القرابة (الأرقام أعلاه للأعمام والأخوال)</span>
+              <ol className="flex flex-col gap-0.5 text-[13px]">
+                {CLOSENESS_TIERS.map((c) => (
+                  <li key={c.label} className="flex items-center justify-between gap-3 text-text-primary dark:text-text-on-dark">
+                    <span className="text-pretty">{c.label}</span>
+                    <span className="font-counter tabular-nums font-bold text-gold-dark dark:text-gold-light">{ar(Math.round(c.weight * 100))}٪</span>
+                  </li>
+                ))}
+              </ol>
             </li>
           </ul>
           <p className="px-3 pb-2.5 pt-1 text-[11.5px] text-text-muted text-pretty">

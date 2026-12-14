@@ -143,7 +143,16 @@ export const SINCE_CHOICES: { id: 'soon' | 'month' | 'long'; label: string }[] =
 export type ContactType =
   | 'visit' | 'help' | 'gift' | 'call' | 'message' | 'dua' | 'sadaqah' | 'wudd'
   | 'video' | 'voice' | 'iyada' | 'invite' | 'outing' | 'food' | 'money' | 'congrats' | 'condole' | 'islah'
-  | 'grave' | 'debt' | 'hajj' | 'gathering';
+  | 'grave' | 'debt' | 'hajj' | 'gathering'
+  | 'encounter' | 'host' | 'farewell' | 'kids' | 'advice';
+
+/** How it went: «زيارة سريعة» or «زيارة ومبيت». Its id is persisted on the entry (never rename one). */
+export interface ContactKind {
+  id: string;
+  /** «{ه}» = the person's pronoun (withPronoun). */
+  label: string;
+  points: number;
+}
 
 export interface ContactDef {
   /** The generic label (lists, «الترتيب»): a pronoun in it is the masculine «ه». */
@@ -152,64 +161,240 @@ export interface ContactDef {
   labelF?: string;
   /** Past tense for the toast, «{ه}» = the pronoun (withPronoun). */
   done: string;
-  /** Points on «الترتيب», by effort. */
+  /** Points on «الترتيب», by effort — what an entry without a kind (all before 2026-12-14) is worth. */
   points: number;
+  /** Picked after the type (2026-12-14); each worth its own effort. */
+  kinds?: ContactKind[];
 }
 
 export const CONTACT: Record<ContactType, ContactDef> = {
-  visit: { label: 'زيارة', done: 'زرت{ه}', points: 8 },
-  help: { label: 'قضاء حاجة', done: 'قضيت ل{ه} حاجة', points: 6 },
-  gift: { label: 'هدية', done: 'أهديت{ه}', points: 5 },
-  call: { label: 'اتصال', done: 'اتصلت ب{ه}', points: 4 },
-  message: { label: 'رسالة', done: 'راسلت{ه}', points: 2 },
+  visit: {
+    label: 'زيارة', done: 'زرت{ه}', points: 8,
+    kinds: [
+      { id: 'quick', label: 'زيارة سريعة', points: 6 },
+      { id: 'hosted', label: 'زيارة وضيافة', points: 8 },
+      { id: 'meal', label: 'زيارة على طعام', points: 10 },
+      { id: 'stay', label: 'زيارة ومبيت', points: 12 },
+    ],
+  },
+  help: {
+    label: 'قضاء حاجة', done: 'قضيت ل{ه} حاجة', points: 6,
+    kinds: [
+      { id: 'small', label: 'حاجة صغيرة أو مشوار', points: 4 },
+      { id: 'task', label: 'حاجة أخذت وقتاً', points: 6 },
+      { id: 'day', label: 'يوم كامل في خدمت{ه}', points: 10 },
+    ],
+  },
+  gift: {
+    label: 'هدية', done: 'أهديت{ه}', points: 5,
+    kinds: [
+      { id: 'token', label: 'هدية رمزية', points: 3 },
+      { id: 'gift', label: 'هدية', points: 5 },
+      { id: 'big', label: 'هدية قيّمة', points: 8 },
+    ],
+  },
+  call: {
+    label: 'اتصال', done: 'اتصلت ب{ه}', points: 4,
+    kinds: [
+      { id: 'quick', label: 'اتصال سريع للاطمئنان', points: 3 },
+      { id: 'chat', label: 'مكالمة وسؤال عن الحال', points: 4 },
+      { id: 'long', label: 'حديث طويل ومؤانسة', points: 6 },
+    ],
+  },
+  message: {
+    label: 'رسالة', done: 'راسلت{ه}', points: 2,
+    kinds: [
+      { id: 'greet', label: 'سلام وسؤال', points: 2 },
+      { id: 'long', label: 'رسالة مطوّلة واطمئنان', points: 3 },
+    ],
+  },
   dua: { label: 'دعاء بظهر الغيب', done: 'دعوت ل{ه}', points: 1 },
-  sadaqah: { label: 'صدقة عنه', labelF: 'صدقة عنها', done: 'تصدّقت عن{ه}', points: 5 },
+  sadaqah: {
+    label: 'صدقة عنه', labelF: 'صدقة عنها', done: 'تصدّقت عن{ه}', points: 5,
+    kinds: [
+      { id: 'once', label: 'صدقة عن{ه}', points: 5 },
+      { id: 'water', label: 'سقيا ماء عن{ه}', points: 7 },
+      { id: 'jariya', label: 'صدقة جارية عن{ه} (مسجد، بئر، مصحف)', points: 8 },
+    ],
+  },
   wudd: { label: 'صلة أهل ودّه', labelF: 'صلة أهل ودّها', done: 'وصلت أهل ودّ{ه}', points: 6 },
-  video: { label: 'مكالمة فيديو', done: 'كلّمت{ه} بالفيديو', points: 5 },
+  video: {
+    label: 'مكالمة فيديو', done: 'كلّمت{ه} بالفيديو', points: 5,
+    kinds: [
+      { id: 'quick', label: 'مكالمة فيديو قصيرة', points: 4 },
+      { id: 'long', label: 'جلسة فيديو طويلة', points: 6 },
+    ],
+  },
   voice: { label: 'رسالة صوتية', done: 'أرسلت ل{ه} رسالة صوتية', points: 3 },
-  iyada: { label: 'عيادة مريض', done: 'عدت{ه} في مرض{ه}', points: 10 },
-  invite: { label: 'دعوة إلى طعام', done: 'دعوت{ه} إلى طعامك', points: 8 },
-  outing: { label: 'نزهة أو وقت معه', labelF: 'نزهة أو وقت معها', done: 'قضيت مع{ه} وقتاً طيباً', points: 7 },
-  food: { label: 'طبق من طعامك', done: 'أهديت{ه} من طعامك', points: 4 },
-  money: { label: 'عون بمال أو قرض', done: 'أعنت{ه} بمال', points: 7 },
-  congrats: { label: 'تهنئة', done: 'هنّأت{ه}', points: 3 },
-  condole: { label: 'تعزية ومواساة', done: 'عزّيت{ه} وواسيت{ه}', points: 6 },
+  iyada: {
+    label: 'عيادة مريض', done: 'عدت{ه} في مرض{ه}', points: 10,
+    kinds: [
+      { id: 'home', label: 'عيادة في البيت', points: 10 },
+      { id: 'hospital', label: 'عيادة في المستشفى', points: 12 },
+      { id: 'stay', label: 'مرافقة وسهر على المريض', points: 15 },
+    ],
+  },
+  invite: {
+    label: 'دعوة إلى طعام', done: 'دعوت{ه} إلى طعامك', points: 8,
+    kinds: [
+      { id: 'drink', label: 'دعوة على شاي أو قهوة', points: 5 },
+      { id: 'meal', label: 'دعوة على وجبة', points: 8 },
+      { id: 'feast', label: 'عزومة أو وليمة', points: 12 },
+    ],
+  },
+  outing: {
+    label: 'نزهة أو وقت معه', labelF: 'نزهة أو وقت معها', done: 'قضيت مع{ه} وقتاً طيباً', points: 7,
+    kinds: [
+      { id: 'walk', label: 'مشوار أو تمشية', points: 5 },
+      { id: 'day', label: 'نزهة أو رحلة يوم', points: 8 },
+      { id: 'trip', label: 'سفر مع{ه}', points: 12 },
+    ],
+  },
+  food: {
+    label: 'طبق من طعامك', done: 'أهديت{ه} من طعامك', points: 4,
+    kinds: [
+      { id: 'dish', label: 'طبق من طعامك', points: 4 },
+      { id: 'meal', label: 'وجبة كاملة', points: 6 },
+    ],
+  },
+  money: {
+    label: 'عون بمال أو قرض', done: 'أعنت{ه} بمال', points: 7,
+    kinds: [
+      { id: 'loan', label: 'قرض حسن', points: 6 },
+      { id: 'gift', label: 'عطية أو عيدية', points: 7 },
+      { id: 'big', label: 'نفقة أو عون كبير', points: 10 },
+    ],
+  },
+  congrats: {
+    label: 'تهنئة', done: 'هنّأت{ه}', points: 3,
+    kinds: [
+      { id: 'message', label: 'تهنئة برسالة', points: 2 },
+      { id: 'call', label: 'تهنئة باتصال', points: 3 },
+      { id: 'visit', label: 'تهنئة بزيارة', points: 6 },
+    ],
+  },
+  condole: {
+    label: 'تعزية ومواساة', done: 'عزّيت{ه} وواسيت{ه}', points: 6,
+    kinds: [
+      { id: 'remote', label: 'تعزية برسالة أو اتصال', points: 4 },
+      { id: 'present', label: 'حضور العزاء', points: 8 },
+      { id: 'serve', label: 'طعام لأهل الميت وخدمتهم', points: 10 },
+    ],
+  },
   islah: { label: 'إصلاح ذات البين', done: 'أصلحت بين{ه} وبين من خاصم{ه}', points: 10 },
   grave: { label: 'زيارة قبره', labelF: 'زيارة قبرها', done: 'زرت قبر{ه} ودعوت ل{ه}', points: 5 },
   debt: { label: 'قضاء دَينه أو وصيته', labelF: 'قضاء دَينها أو وصيتها', done: 'وفّيت عن{ه} ديناً أو وصية', points: 8 },
-  hajj: { label: 'حجّ أو عمرة عنه', labelF: 'حجّ أو عمرة عنها', done: 'حججت أو اعتمرت عن{ه}', points: 10 },
+  hajj: {
+    label: 'حجّ أو عمرة عنه', labelF: 'حجّ أو عمرة عنها', done: 'حججت أو اعتمرت عن{ه}', points: 10,
+    kinds: [
+      { id: 'umrah', label: 'عمرة عن{ه}', points: 8 },
+      { id: 'hajj', label: 'حجّ عن{ه}', points: 15 },
+    ],
+  },
   /** One entry per person met; `points` is the base — the real share is gatheringPoints. */
   gathering: { label: 'اجتماع عائلي', done: 'لقيت{ه} في اجتماع العائلة', points: 1 },
+  encounter: {
+    label: 'مقابلة', done: 'لقيت{ه} وسلّمت علي{ه}', points: 3,
+    kinds: [
+      { id: 'street', label: 'سلام عابر في الطريق', points: 2 },
+      { id: 'chat', label: 'مقابلة ووقفة حديث', points: 3 },
+      { id: 'sit', label: 'جلسة في مكان (مسجد، مقهى، عمل)', points: 4 },
+    ],
+  },
+  host: {
+    label: 'استقبال في بيتك', done: 'استقبلت{ه} في بيتك', points: 6,
+    kinds: [
+      { id: 'quick', label: 'استقبال قصير', points: 5 },
+      { id: 'hosted', label: 'استقبال وضيافة', points: 6 },
+      { id: 'meal', label: 'استقبال على طعام', points: 9 },
+      { id: 'stay', label: 'استضافة ومبيت', points: 12 },
+    ],
+  },
+  farewell: {
+    label: 'توديع مسافر أو استقباله', done: 'ودّعت{ه} أو استقبلت{ه} من سفر', points: 5,
+    kinds: [
+      { id: 'bye', label: 'توديع مسافر', points: 5 },
+      { id: 'back', label: 'استقبال قادم من سفر', points: 5 },
+      { id: 'drive', label: 'توصيل إلى المطار أو الموقف أو منه', points: 7 },
+    ],
+  },
+  kids: {
+    label: 'رعاية أولاده', labelF: 'رعاية أولادها', done: 'رعيت أولاد{ه}', points: 6,
+    kinds: [
+      { id: 'hours', label: 'رعاية ساعات', points: 4 },
+      { id: 'day', label: 'نصف يوم أو أكثر', points: 7 },
+      { id: 'night', label: 'مبيت الأولاد عندك', points: 10 },
+    ],
+  },
+  advice: { label: 'نصيحة أو تعليم', done: 'نصحت{ه} أو علّمت{ه}', points: 4 },
 };
 
+export const kindOf = (t: ContactType, kind?: string): ContactKind | undefined =>
+  kind ? CONTACT[t]?.kinds?.find((k) => k.id === kind) : undefined;
+
+/** The deed's effort before closeness: its kind's, else the type's. */
+export const basePoints = (t: ContactType, kind?: string): number => kindOf(t, kind)?.points ?? CONTACT[t]?.points ?? 0;
+
 /**
- * «اجتماع عائلي»: many met at once, so not a visit (8) each — the parents
- * (the «الوالدان» circle) 5, the uncles and aunts (both sides) 4, a brother or
- * sister 3, everyone else 1 (owner 2026-11-27).
+ * Closeness, nearest first (owner 2026-12-14): the parents; siblings (with
+ * children and grandparents); uncles and aunts (with nephews, grandchildren and
+ * in-laws); cousins and other kin; then neighbours and friends.
  */
-const UNCLES = new Set(['uncleP', 'auntP', 'uncleM', 'auntM']);
-export const gatheringPoints = (relation: string): number =>
-  categoryOfRelation(relation) === 'parents'
-    ? 5
-    : UNCLES.has(relation)
-      ? 4
-      : relation === 'brother' || relation === 'sister'
-        ? 3
-        : 1;
+const NEAR: string[][] = [
+  ['mother', 'father'],
+  ['brother', 'sister', 'son', 'daughter', 'grandfather', 'grandmother'],
+  [
+    'uncleP', 'auntP', 'uncleM', 'auntM', 'brotherSon', 'brotherDaughter', 'sisterSon', 'sisterDaughter', 'nephew', 'niece',
+    'grandson', 'granddaughter', 'motherInLaw', 'fatherInLaw', 'milkMother',
+  ],
+];
+export const closenessTier = (relation: string): number => {
+  const i = NEAR.findIndex((ids) => ids.includes(relation));
+  return i >= 0 ? i : categoryOfRelation(relation) === 'kin' ? 3 : 4;
+};
+/** Each tier's share of a deed's points, and its words for «كيف تُحتسب النقاط». */
+export const CLOSENESS_TIERS: { label: string; weight: number }[] = [
+  { label: 'الوالدان', weight: 1.5 },
+  { label: 'الإخوة والأبناء والأجداد', weight: 1.25 },
+  { label: 'الأعمام والعمّات والأخوال والخالات وأبناء الإخوة', weight: 1 },
+  { label: 'أبناء العم والخال وباقي الأرحام', weight: 0.75 },
+  { label: 'الجيران والأصدقاء', weight: 0.5 },
+];
 
-/** A contact's points for this person (only «اجتماع عائلي» depends on who). */
-export const pointsFor = (t: ContactType, relation: string): number => (t === 'gathering' ? gatheringPoints(relation) : CONTACT[t].points);
+/**
+ * «اجتماع عائلي»: many met at once, so not a visit each — by closeness: the
+ * parents 5, siblings 4, uncles and aunts 3, cousins 2, everyone else 1
+ * (owner 2026-12-14; was parents 5, uncles 4, siblings 3, rest 1).
+ */
+export const gatheringPoints = (relation: string): number => 5 - closenessTier(relation);
 
-/** The label for this person: «صدقة عنها» for a woman. */
-export const typeLabel = (t: ContactType, female = false): string => (female && CONTACT[t].labelF) || CONTACT[t].label;
+/** A deed's points for this person: its effort × how near they are (owner 2026-12-14). */
+export const pointsFor = (t: ContactType, relation: string, kind?: string): number =>
+  t === 'gathering'
+    ? gatheringPoints(relation)
+    : Math.max(1, Math.round(basePoints(t, kind) * CLOSENESS_TIERS[closenessTier(relation)].weight));
+
+/** «٤–١٠» for a type with kinds, else its one number — for this person. */
+export function pointsRange(t: ContactType, relation: string): string {
+  const all = CONTACT[t].kinds?.map((k) => pointsFor(t, relation, k.id)) ?? [pointsFor(t, relation)];
+  const lo = Math.min(...all);
+  const hi = Math.max(...all);
+  return lo === hi ? String(lo) : `${lo}–${hi}`;
+}
+
+/** The label for this person: «صدقة عنها» for a woman; a kind's own label when there is one. */
+export const typeLabel = (t: ContactType, female = false, kind?: string): string => {
+  const k = kindOf(t, kind);
+  return k ? withPronoun(k.label, female) : (female && CONTACT[t].labelF) || CONTACT[t].label;
+};
 
 export type ContactGroupId = 'reach' | 'meet' | 'give' | 'occasion' | 'ghayb' | 'after';
 
 /** Every type in exactly one group, the everyday ones first (the log sheet's order). */
 export const CONTACT_GROUPS: { id: ContactGroupId; label: string; types: ContactType[] }[] = [
   { id: 'reach', label: 'تواصل', types: ['call', 'message', 'voice', 'video'] },
-  { id: 'meet', label: 'زيارة ولقاء', types: ['visit', 'gathering', 'iyada', 'invite', 'outing'] },
-  { id: 'give', label: 'عطاء وعون', types: ['gift', 'food', 'help', 'money'] },
+  { id: 'meet', label: 'زيارة ولقاء', types: ['visit', 'encounter', 'host', 'gathering', 'iyada', 'invite', 'outing', 'farewell'] },
+  { id: 'give', label: 'عطاء وعون', types: ['gift', 'food', 'help', 'kids', 'money', 'advice'] },
   { id: 'occasion', label: 'مناسبات وإصلاح', types: ['congrats', 'condole', 'islah'] },
   { id: 'ghayb', label: 'بظهر الغيب', types: ['dua'] },
   { id: 'after', label: 'برٌّ بعد الموت', types: ['sadaqah', 'wudd', 'grave', 'debt', 'hajj'] },
@@ -315,6 +500,13 @@ export const T = {
     source: 'رواه مسلم',
   },
   dayn: { text: '«أرأيتِ لو كان على أمّكِ دَينٌ أكنتِ قاضيتَه؟ اقضوا اللهَ، فاللهُ أحقُّ بالوفاء»', source: 'رواه البخاري' },
+  haqq6: {
+    text: '«حقُّ المسلم على المسلم ستّ» قيل: ما هنّ يا رسول الله؟ قال: «إذا لقيتَه فسلِّم عليه، وإذا دعاك فأجِبه، وإذا استنصحك فانصح له…»',
+    source: 'رواه مسلم',
+  },
+  safar: { text: '«كان رسولُ الله ﷺ إذا قدِم من سفرٍ تُلُقِّي بصبيان أهل بيته»', source: 'رواه مسلم' },
+  yarham: { text: '«مَن لا يَرحَمْ لا يُرحَمْ» قاله ﷺ حين قبّل الحسن بن علي', source: 'متفق عليه' },
+  nasiha: { text: '«الدِّينُ النصيحة» قلنا: لمن؟ قال: «لله، ولكتابه، ولرسوله، ولأئمّة المسلمين وعامّتهم»', source: 'رواه مسلم' },
 } satisfies Record<string, SilatText>;
 
 /** The rotating line on the main screen (one a day). */
@@ -355,6 +547,11 @@ export const TYPE_TEXT: Record<ContactType, SilatText> = {
   debt: T.dayn,
   hajj: T.hajjAnha,
   gathering: T.arsh,
+  encounter: T.haqq6,
+  host: T.dayf,
+  farewell: T.safar,
+  kids: T.yarham,
+  advice: T.nasiha,
 };
 
 // ── ideas ────────────────────────────────────────────────────────────────────

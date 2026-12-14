@@ -3,28 +3,29 @@ import { Check, Users } from 'lucide-react';
 import { BottomSheet } from '@/components/ui/BottomSheet';
 import { Button } from '@/components/ui/Button';
 import { TextInput } from '@/components/ui/TextInput';
-import { Field, Pill, fieldClass } from '@/components/study/studyUi';
+import { DayPick, Field, fieldClass } from '@/components/study/studyUi';
 import { useSettingsStore } from '@/store/settingsStore';
 import { useSilatStore } from '@/store/silatStore';
 import { CATEGORIES, CATEGORY_SHORT, closenessOf, gatheringPoints } from '@/data/silatContent';
 import { categoryOf, displayName, isLive } from '@/store/silatModel';
+import { dayKey, nowOn } from '@/store/studyModel';
 import { toArabicDigits as ar } from '@/utils/arabicFormat';
 import { Avatar, logGathering } from './silatUi';
 
 /**
  * «اجتماع عائلي»: tick who was there; each gets a 'gathering' contact (their
- * rhythm is kept) worth gatheringPoints — the parents 5, uncles/aunts 4, siblings 3, the rest 1.
+ * rhythm is kept) worth gatheringPoints — by closeness: the parents 5, siblings 4, uncles/aunts 3, cousins 2, the rest 1.
  */
 export function GatheringSheet({ open, onClose }: { open: boolean; onClose: () => void }) {
   const gender = useSettingsStore((s) => s.gender);
   const people = useSilatStore((s) => s.people);
   const [picked, setPicked] = useState<Set<string>>(new Set());
-  const [yesterday, setYesterday] = useState(false);
+  const [day, setDay] = useState(() => dayKey(Date.now()));
   const [note, setNote] = useState('');
   useEffect(() => {
     if (!open) return;
     setPicked(new Set());
-    setYesterday(false);
+    setDay(dayKey(Date.now()));
     setNote('');
   }, [open]);
 
@@ -42,9 +43,7 @@ export function GatheringSheet({ open, onClose }: { open: boolean; onClose: () =
       return n;
     });
   const save = () => {
-    const y = new Date();
-    y.setDate(y.getDate() - 1); // local calendar math (DST-safe), same clock time
-    logGathering(chosen, { note: note.trim() || undefined, at: yesterday ? y.getTime() : undefined });
+    logGathering(chosen, { note: note.trim() || undefined, at: day === dayKey(Date.now()) ? undefined : nowOn(day) });
     onClose();
   };
 
@@ -52,7 +51,7 @@ export function GatheringSheet({ open, onClose }: { open: boolean; onClose: () =
     <BottomSheet open={open} onClose={onClose} title="اجتماع عائلي">
       <div className="flex flex-col gap-4">
         <p className="text-[12.5px] text-text-muted text-pretty">
-          اختر من لقيتَ، فتُحسب صلةً لكلٍّ منهم: الوالدان +{ar(4)}، الإخوة +{ar(3)}، وباقي الأرحام +{ar(1)} لكل واحد.
+          اختر من لقيتَ، فتُحسب صلةً لكلٍّ منهم بقدر قرابته: الوالدان +{ar(gatheringPoints('mother'))}، الإخوة +{ar(gatheringPoints('brother'))}، الأعمام والأخوال +{ar(gatheringPoints('uncleP'))}، أبناؤهم +{ar(gatheringPoints('cousinAmm'))}، وغيرهم +{ar(gatheringPoints('neighbor'))}.
         </p>
 
         {groups.map(({ c, list }) => (
@@ -91,14 +90,7 @@ export function GatheringSheet({ open, onClose }: { open: boolean; onClose: () =
           </div>
         ))}
 
-        <div className="flex items-center gap-1.5">
-          <Pill active={!yesterday} onClick={() => setYesterday(false)}>
-            اليوم
-          </Pill>
-          <Pill active={yesterday} onClick={() => setYesterday(true)}>
-            أمس
-          </Pill>
-        </div>
+        <DayPick value={day} onChange={setDay} />
         <Field label="ملاحظة (اختياري)">
           <TextInput value={note} onValueChange={setNote} className={fieldClass} placeholder="عند جدّتي، عزومة العيد…" />
         </Field>

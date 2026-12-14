@@ -326,7 +326,7 @@ export function PersonDetail({
                     {list.map((e) => {
                       // A kind from a newer version (synced in) shows as a plain «صلة» until this one updates.
                       const Icon = TYPE_ICON[e.type] ?? Check;
-                      const label = TYPE_ICON[e.type] ? typeLabel(e.type, female) : 'صلة';
+                      const label = TYPE_ICON[e.type] ? typeLabel(e.type, female, e.kind) : 'صلة';
                       return (
                         <li key={e.id} className="flex items-center gap-3 px-2.5 py-2">
                           <span className={['w-9 h-9 rounded-xl inline-flex items-center justify-center shrink-0', typeTone(e.type)].join(' ')}><Icon size={16} /></span>

@@ -20,7 +20,7 @@ import { WEEKDAY_AR, atTime, dayKey, durationAr, parseKey, shiftKey, type Planne
 import { toArabicDigits } from '@/utils/arabicFormat';
 import {
   CONTACT, DECEASED_TYPES, MESSAGE_TEMPLATES, RECONCILE_POINTS, REPAIR_STEPS, SILAT_DAY_MAX,
-  categoryOfRelation, closenessOf, isContact, isFemaleRelation, pointsFor, relationLabel, withPronoun,
+  basePoints, categoryOfRelation, closenessOf, isContact, isFemaleRelation, pointsFor, relationLabel, withPronoun,
   type ContactType, type MessageTemplate, type SilatCategory,
 } from '@/data/silatContent';
 import { silatNotifMeta } from '@/store/silatPhoneModel';
@@ -79,6 +79,8 @@ export interface SilatEntry {
   id: string;
   personId: string;
   type: ContactType;
+  /** How it went (CONTACT[type].kinds), from 2026-12-14; absent = the type's own points. */
+  kind?: string;
   at: number;
   /** Local day it happened ('yyyy-MM-dd'). */
   day: string;
@@ -420,7 +422,7 @@ export function reachRanking(people: readonly Person[], entries: readonly SilatE
 /** A person's heat calendar: from the Saturday `weeks` back to today, 0–1 by the day's effort (a visit fills it). */
 export function personHeat(personId: string, entries: readonly SilatEntry[], today: string, weeks = 26) {
   const pts = new Map<string, number>();
-  for (const e of entries) if (e.personId === personId) pts.set(e.day, (pts.get(e.day) ?? 0) + (CONTACT[e.type]?.points ?? 0));
+  for (const e of entries) if (e.personId === personId) pts.set(e.day, (pts.get(e.day) ?? 0) + basePoints(e.type, e.kind));
   const cells: { date: string; value: number; label?: string }[] = [];
   for (let d = shiftKey(weekStartKey(today), -7 * (weeks - 1)); d <= today; d = shiftKey(d, 1)) {
     const v = pts.get(d) ?? 0;
@@ -582,24 +584,28 @@ export interface SilatPoints {
 }
 
 /**
- * A day's points for «الترتيب», by effort (CONTACT: a sick visit 10, a visit 8,
- * a call 4, a message 2, du'a 1…; «اجتماع عائلي» by relation, gatheringPoints). Each type counts once per person per day;
+ * A day's points for «الترتيب»: effort (CONTACT and its kinds: a visit 6–12,
+ * a call 3–6, du'a 1…) × closeness (pointsFor; «اجتماع عائلي» by relation,
+ * gatheringPoints). Each type counts once per person per day, its best kind;
  * the first contact after a broken tie adds RECONCILE_POINTS. Capped at
  * SILAT_DAY_MAX.
  */
 export function silatPointsOn(entries: readonly SilatEntry[], people: readonly Person[], key: string): SilatPoints {
   const live = new Map(people.filter(isLive).map((p) => [p.id, p]));
-  const seen = new Set<string>();
-  const per = new Map<ContactType, { n: number; pts: number }>();
+  // Once per person per type a day — its best kind (a quick visit, then a stay, is a stay).
+  const best = new Map<string, { type: ContactType; pts: number }>();
   for (const e of entries) {
     if (e.day !== key || !live.has(e.personId) || !CONTACT[e.type]) continue;
     const k = `${e.personId}|${e.type}`;
-    if (seen.has(k)) continue;
-    seen.add(k);
-    const row = per.get(e.type) ?? { n: 0, pts: 0 };
+    const pts = pointsFor(e.type, live.get(e.personId)!.relation, e.kind);
+    if (pts > (best.get(k)?.pts ?? -1)) best.set(k, { type: e.type, pts });
+  }
+  const per = new Map<ContactType, { n: number; pts: number }>();
+  for (const { type, pts } of best.values()) {
+    const row = per.get(type) ?? { n: 0, pts: 0 };
     row.n++;
-    row.pts += pointsFor(e.type, live.get(e.personId)!.relation);
-    per.set(e.type, row);
+    row.pts += pts;
+    per.set(type, row);
   }
   const lines = [...per.entries()]
     .map(([t, r]) => ({ label: r.n > 1 ? `${CONTACT[t].label} ×${toArabicDigits(r.n)}` : CONTACT[t].label, points: r.pts }))

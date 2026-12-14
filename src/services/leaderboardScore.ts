@@ -20,7 +20,7 @@ import { quranTypeStats, sessionCredit, sessionStats } from '@/store/mushafiStor
 import { QURAN_TYPE_IDS } from '@/data/quranTypes';
 import { chorePoints } from '@/data/houseChores';
 import { silatPointsOn } from '@/store/silatModel';
-import { CONTACT, RECONCILE_POINTS, SILAT_DAY_MAX, gatheringPoints } from '@/data/silatContent';
+import { CLOSENESS_TIERS, CONTACT, RECONCILE_POINTS, SILAT_DAY_MAX, gatheringPoints, pointsFor, pointsRange, type ContactType } from '@/data/silatContent';
 import { qadaPointsOn, QADA_POINTS } from '@/services/qadaPlan';
 import { programPointsOn, PROGRAM_POINTS } from '@/store/programsModel';
 import { fridayReviewPointsOn, REVIEW_POINTS } from '@/services/fridayReview';
@@ -90,7 +90,9 @@ export interface LbRule {
   for?: 'male' | 'female';
 }
 
-const silatPts = Object.values(CONTACT).map((c) => c.points);
+const silatPts = (Object.keys(CONTACT) as ContactType[]).flatMap((t) =>
+  ['mother', 'neighbor'].flatMap((rel) => [pointsFor(t, rel), ...(CONTACT[t].kinds ?? []).map((k) => pointsFor(t, rel, k.id))]),
+);
 
 /** Points for `secs` of recitation, at the wird's rate. */
 const recitedPts = (secs: number) => Math.round((secs / 60) * LB.wirdPerMinute);
@@ -151,7 +153,7 @@ export const LB_RULES: { title: string; rules: LbRule[] }[] = [
       {
         label: 'صلة الرحم',
         points: `${Math.min(...silatPts)}–${Math.max(...silatPts)}`,
-        note: `بحسب العمل: الزيارة ${CONTACT.visit.points}، الاتصال ${CONTACT.call.points}، الدعاء ${CONTACT.dua.points}، الاجتماع العائلي لكل من حضر (الوالدان ${gatheringPoints('mother')}، الأعمام والأخوال ${gatheringPoints('uncleP')}، الإخوة ${gatheringPoints('brother')}، غيرهم ${gatheringPoints('')}) · أول صلة بعد قطيعة +${RECONCILE_POINTS} · حتى ${SILAT_DAY_MAX} في اليوم`,
+        note: `بحسب العمل: الزيارة ${pointsRange('visit', 'uncleP')}، الاتصال ${pointsRange('call', 'uncleP')}، الدعاء ${CONTACT.dua.points}؛ وبقُرب القرابة: ${CLOSENESS_TIERS.map((c) => `${c.label} ${Math.round(c.weight * 100)}٪`).join('، ')} · الاجتماع العائلي لكل من حضر (الوالدان ${gatheringPoints('mother')}، الإخوة ${gatheringPoints('brother')}، الأعمام والأخوال ${gatheringPoints('uncleP')}، أبناؤهم ${gatheringPoints('cousinAmm')}، غيرهم ${gatheringPoints('neighbor')}) · أول صلة بعد قطيعة +${RECONCILE_POINTS} · حتى ${SILAT_DAY_MAX} في اليوم`,
       },
       { label: 'مهام المنزل', points: '1–15', note: 'طبخ، غسيل، تنظيف، تسوّق… بحسب المهمة' },
     ],
