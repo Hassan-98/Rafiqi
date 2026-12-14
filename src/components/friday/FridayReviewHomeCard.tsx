@@ -41,7 +41,9 @@ export function FridayReviewHomeCard() {
           </span>
           <div className="min-w-0 flex-1">
             <p className="text-[11px] text-text-muted">وقفة آخر الأسبوع</p>
-            <h3 className="text-[18px] font-display font-bold text-text-primary dark:text-text-on-dark text-balance">محاسبة الجمعة جاهزة</h3>
+            <h3 className="text-[18px] font-display font-bold text-text-primary dark:text-text-on-dark text-balance">
+              {now.getDay() === 6 ? 'اليوم آخر يوم لمحاسبة أسبوعك' : 'محاسبة الجمعة جاهزة'}
+            </h3>
             <p className="mt-1 text-[13px] text-text-secondary dark:text-text-on-dark/80 text-pretty">
               خمس خطوات قصيرة: ما وفّيت به، وما تحمد الله عليه، وما تستدركه، ثم عزائم أسبوعك القادم.
             </p>

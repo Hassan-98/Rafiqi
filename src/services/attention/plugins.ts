@@ -18,7 +18,7 @@ import { useProgramsStore } from '@/store/programsStore';
 import { programAttention } from '@/store/programsModel';
 import { readProgramSources } from '@/services/programsSources';
 import { useFridayReviewStore } from '@/store/fridayReviewStore';
-import { dk, fridayReviewAttention, indexOf, reviewWeek } from '@/services/fridayReview';
+import { dk, indexOf, reviewWeek } from '@/services/fridayReview';
 import { currentIntentions, dueToday, markOn, nudgeTime, progressText, routeOf } from '@/services/fridayIntentions';
 import { collectReviewInput } from '@/services/fridayReviewLive';
 import { useGroupsStore } from '@/store/groupsStore';
@@ -70,9 +70,8 @@ const endOfToday = (now: Date) => {
 registerAttentionSource({
   id: 'friday',
   collect: (ctx) => {
+    // The review itself is announced by its Home card only (owner 2026-12-14), not here too.
     const out: AttentionItem[] = [];
-    const i = fridayReviewAttention(useFridayReviewStore.getState(), ctx.now);
-    if (i) out.push(i);
     const d = intentionDue(ctx);
     if (d) {
       const risk = d.progress.status === 'atRisk';
