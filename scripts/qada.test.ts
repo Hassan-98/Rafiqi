@@ -44,6 +44,9 @@ import {
   type QadaDebt,
 } from '@/services/qadaPlan';
 import { setQadaFast, useQadaStore } from '@/store/qadaStore';
+import { usePrayerLogStore } from '@/store/prayerLogStore';
+import { useQiyamStore } from '@/store/qiyamStore';
+import { makeUpFard, makeUpNight, makeUpSunnah } from '@/services/qadaActions';
 import { useProgressStore } from '@/store/progressStore';
 
 const K = keyOf;
@@ -343,6 +346,63 @@ assert.equal(estimateMissedDays(NaN, 0), 0);
   assert.deepEqual(useQadaStore.getState().dismissed, ['ex:a', 'log:b']);
   const persisted = JSON.parse(mem.get('myzikr:qada') ?? '{}');
   assert.ok(persisted.state.settings && !('bump' in persisted.state), 'persists data only');
+}
+
+// ── A past day: late log or make-up (owner 2026-12-14) ───────────────────────
+{
+  const today = keyOf(new Date());
+  const past = keyOf(addDays(new Date(), -3));
+  const log = () => usePrayerLogStore.getState();
+  const q = () => useQadaStore.getState();
+  useQadaStore.setState({ debts: [], paid: {}, sunnahs: [] });
+  // A plain tick of a past day is a late log: no record, nothing paid.
+  log().setPrayer(past, 'dhuhr', 'sunnahBefore', true);
+  log().setDuha(past, true, 4);
+  log().setPrayer(past, 'fajr', 'fard', true);
+  assert.equal(q().sunnahs.length, 0, 'a late log records no make-up');
+  assert.deepEqual(q().paid, {});
+  // Make-ups: the sunnah ticked on its day and recorded; the fard paid today, its day left unticked.
+  makeUpSunnah('maghrib:sunnahAfter', past, true);
+  assert.equal(log().log[past]?.maghrib?.sunnahAfter, true);
+  assert.deepEqual(q().sunnahs.map((r) => [r.id, r.day]), [[`maghrib:sunnahAfter@${past}`, today]]);
+  makeUpFard('asr', past);
+  assert.equal(log().log[past]?.asr?.fard, undefined, 'a made-up fard is not ticked on its day');
+  assert.equal(q().paid[today]?.asr, 1, 'paid today');
+  const debt = q().debts.find((d) => d.kind === 'prayer' && d.day === past);
+  assert.ok(debt && debt.kind === 'prayer' && debt.counts.asr === 1, 'owed for its day');
+  assert.equal(q().sunnahs.find((r) => r.slot === 'asr:fard')?.debt, debt!.id);
+  makeUpFard('asr', past);
+  assert.equal(q().paid[today]?.asr, 1, 'made up once');
+  // A debt already naming the day (the «فاتتني» suggestion) is paid down, not added again.
+  q().addDebt({ kind: 'prayer', counts: { maghrib: 1, isha: 1 }, source: 'log', note: 'x', day: past });
+  const n = q().debts.length;
+  makeUpFard('isha', past);
+  assert.equal(q().debts.length, n, 'no second debt');
+  assert.equal(q().paid[today]?.isha, 1);
+  // Undo: unticking the sunnah gives its make-up back; the fard's undo takes back paid and its own debt only.
+  log().setPrayer(past, 'maghrib', 'sunnahAfter', false);
+  assert.equal(q().sunnahs.some((r) => r.slot === 'maghrib:sunnahAfter'), false);
+  q().undoFard('asr', past);
+  assert.equal(q().paid[today]?.asr, undefined);
+  assert.equal(q().debts.some((d) => d.id === debt!.id), false, 'its own debt removed');
+  // Ticked on its day after all (any path): the make-up is taken back, the suggestion's debt stays.
+  log().setPrayer(past, 'isha', 'adhkar', true);
+  assert.equal(log().log[past]?.isha?.fard, true);
+  assert.equal(q().paid[today]?.isha, undefined, 'prayed in time supersedes the make-up');
+  assert.equal(q().debts.length, n - 1, 'only the undone asr debt is gone; the suggestion\'s stays');
+  // الضحى: a made-up count; lowered gives back first.
+  log().setDuha(past, false);
+  makeUpSunnah('duha', past, true, 6);
+  assert.equal(q().sunnahs.find((r) => r.slot === 'duha')?.rakaat, 6);
+  log().setDuha(past, true, 2);
+  assert.equal(q().sunnahs.find((r) => r.slot === 'duha')?.rakaat, 2);
+  // A night: late log records nothing; a make-up records what it adds; removing gives it back.
+  useQiyamStore.getState().logNight({ nightKey: past, rakaat: 4, witr: false });
+  assert.equal(q().sunnahs.some((r) => r.slot === 'qiyam'), false);
+  makeUpNight(past, { rakaat: 8, witr: true });
+  assert.deepEqual(q().sunnahs.filter((r) => r.slot === 'qiyam' || r.slot === 'witr').map((r) => [r.slot, r.rakaat]).sort(), [['qiyam', 4], ['witr', 1]]);
+  useQiyamStore.getState().removeNight(past);
+  assert.equal(q().sunnahs.some((r) => r.slot === 'qiyam' || r.slot === 'witr'), false);
 }
 
 console.log('qada: ok');

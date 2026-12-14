@@ -5,6 +5,7 @@ import { Button } from '@/components/ui/Button';
 import { Toggle } from '@/components/ui/Toggle';
 import { qiyamNightKey, useQiyamStore, type QiyamNight } from '@/store/qiyamStore';
 import { hapticsService } from '@/services/HapticsService';
+import { makeUpNight, toastMadeUp } from '@/services/qadaActions';
 import { toArabicDigits } from '@/utils/arabicFormat';
 import { nightName } from './nightWindow';
 
@@ -48,11 +49,17 @@ export function QiyamLogSheet({ open, onClose, nightKey, existing, initial, onSa
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [open, nightKey]);
 
-  const save = () => {
+  const save = (qada = false) => {
     const draft = { rakaat, witr, minutes: minutes > 0 ? minutes : undefined };
-    logNight({ ...draft, nightKey });
+    if (qada) {
+      makeUpNight(nightKey, draft);
+      toastMadeUp();
+    } else logNight({ ...draft, nightKey });
     onSaved(draft, !existing);
   };
+  const past = nightKey < qiyamNightKey();
+  // A past night that gains rakaat or its witr: forgot to log it, or making it up now? (owner 2026-12-14)
+  const ask = past && (rakaat > (existing?.rakaat ?? 0) || (witr && !existing?.witr));
 
   const chip = (on: boolean) =>
     [
@@ -65,9 +72,9 @@ export function QiyamLogSheet({ open, onClose, nightKey, existing, initial, onSa
   return (
     <BottomSheet open={open} onClose={onClose} title={`قيام ${nightName(nightKey)}`}>
       <div className="flex flex-col gap-5">
-        {nightKey < qiyamNightKey() ? (
+        {past ? (
           <p className="rounded-[var(--radius-inner)] bg-gold/10 px-3.5 py-2.5 text-[12px] leading-relaxed text-text-secondary dark:text-text-on-dark/80 text-pretty">
-            مضت هذه الليلة: ما تضيفه الآن يُسجَّل قضاءً، وله نصف نقاطه في الترتيب. «كان ﷺ إذا فاتته الصلاة من الليل من وجعٍ أو غيره صلّى من النهار ثنتي عشرة ركعة» رواه مسلم.
+            مضت هذه الليلة: إن قمتَها ونسيت تسجيلها فهي في ليلتها كاملة، وإن فاتتك وتقضيها الآن فلها نصف نقاطها في الترتيب. «كان ﷺ إذا فاتته الصلاة من الليل من وجعٍ أو غيره صلّى من النهار ثنتي عشرة ركعة» رواه مسلم.
           </p>
         ) : null}
         <section className="flex flex-col gap-2.5">
@@ -139,9 +146,20 @@ export function QiyamLogSheet({ open, onClose, nightKey, existing, initial, onSa
           </div>
         </section>
 
-        <Button variant="primary" size="lg" fullWidth onClick={save} haptic="medium" leftIcon={<MoonStar size={18} />}>
-          {existing ? 'حفظ التعديل' : `سجّل ${toArabicDigits(rakaat)} ركعات${witr ? ' + الوتر' : ''}`}
-        </Button>
+        {ask ? (
+          <div className="flex flex-col gap-2">
+            <Button variant="primary" size="lg" fullWidth onClick={() => save()} haptic="medium" leftIcon={<MoonStar size={18} />}>
+              صلّيتها في وقتها ونسيت أسجّلها
+            </Button>
+            <Button variant="soft" size="lg" fullWidth onClick={() => save(true)} haptic="medium">
+              فاتتني وأقضيها الآن
+            </Button>
+          </div>
+        ) : (
+          <Button variant="primary" size="lg" fullWidth onClick={() => save()} haptic="medium" leftIcon={<MoonStar size={18} />}>
+            {existing ? 'حفظ التعديل' : `سجّل ${toArabicDigits(rakaat)} ركعات${witr ? ' + الوتر' : ''}`}
+          </Button>
+        )}
         {existing ? (
           <Button
             variant="ghost"

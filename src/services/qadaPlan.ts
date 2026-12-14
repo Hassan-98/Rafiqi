@@ -42,6 +42,8 @@ export interface PrayerDebt {
   counts: PrayerCounts;
   source: DebtSource;
   note?: string;
+  /** The day these were missed, for a debt from the prayer log (2026-12-14; older ones carry it in `note`). */
+  day?: string;
   at: number;
 }
 
@@ -75,10 +77,11 @@ export interface QadaSettings {
 }
 
 /**
- * A sunnah slot that can be made up: a prayer's rawatib or its أذكار, الضحى,
- * قيام الليل, الوتر. Persisted in record ids — never rename one.
+ * What can be made up for a past day: a prayer's rawatib or its أذكار, الضحى,
+ * قيام الليل, الوتر — and the fard itself (`${p}:fard`: only the link to its day;
+ * its points are the fard qada's, in `paid`). Persisted in record ids — never rename one.
  */
-export type SunnahSlot = `${PrayerName}:${'sunnahBefore' | 'sunnahAfter' | 'adhkar'}` | 'duha' | 'qiyam' | 'witr';
+export type SunnahSlot = `${PrayerName}:${'sunnahBefore' | 'sunnahAfter' | 'adhkar' | 'fard'}` | 'duha' | 'qiyam' | 'witr';
 
 /**
  * What of a past day's sunnah was logged after its day was over (owner
@@ -97,6 +100,8 @@ export interface SunnahQada {
   day: string;
   rakaat: number;
   at: number;
+  /** A fard made up: the debt added for its day (taken back with it). */
+  debt?: string;
 }
 
 export const SUNNAH_QADA_SHARE = 0.5;

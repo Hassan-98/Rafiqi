@@ -1,4 +1,5 @@
-import { AlarmClock, BookOpenText, Check, Sparkles } from 'lucide-react';
+import { useEffect, useState } from 'react';
+import { AlarmClock, BookOpenText, Check, History, Sparkles } from 'lucide-react';
 import { Mosque } from '@/components/icons/Mosque';
 import { motion } from '@/lib/motion';
 import { BottomSheet } from '@/components/ui/BottomSheet';
@@ -16,6 +17,7 @@ import {
 } from '@/store/prayerLogStore';
 import { useQadaStore } from '@/store/qadaStore';
 import { sunnahQadaId, type SunnahSlot } from '@/services/qadaPlan';
+import { makeUpFard, makeUpSunnah } from '@/services/qadaActions';
 import { useSettingsStore } from '@/store/settingsStore';
 import { hapticsService } from '@/services/HapticsService';
 import { toArabicDigits } from '@/utils/arabicFormat';
@@ -215,6 +217,7 @@ export function PrayerExtras({
   onToggle,
   onRead,
   showAdhkar = true,
+  fardMadeUp = false,
 }: {
   dateKey: string;
   prayer: PrayerName;
@@ -224,6 +227,8 @@ export function PrayerExtras({
   onRead?: () => void;
   /** Off on an excused day — no prayer to follow. */
   showAdhkar?: boolean;
+  /** The fard was made up later: its adhkar, mosque and «على وقتها» (all of which tick it as prayed in time) stay off. */
+  fardMadeUp?: boolean;
 }) {
   const entry = usePrayerLogStore((s) => s.log[dateKey]?.[prayer]);
   const madeUp = useMadeUp(dateKey);
@@ -247,8 +252,8 @@ export function PrayerExtras({
           onClick={() => onToggle('sunnahAfter')}
         />
       ) : null}
-      {showAdhkar ? <AdhkarChip done={!!entry?.adhkar} qada={madeUp(`${prayer}:adhkar`)} onClick={() => onToggle('adhkar')} onRead={onRead} /> : null}
-      {male ? (
+      {fardMadeUp ? null : showAdhkar ? <AdhkarChip done={!!entry?.adhkar} qada={madeUp(`${prayer}:adhkar`)} onClick={() => onToggle('adhkar')} onRead={onRead} /> : null}
+      {fardMadeUp ? null : male ? (
         <span className="ms-auto">
           <MosqueChip done={!!entry?.mosque} onClick={() => onToggle('mosque')} />
         </span>
@@ -257,6 +262,28 @@ export function PrayerExtras({
           <OnTimeChip done={!!entry?.onTime} onClick={() => onToggle('onTime')} />
         </span>
       ) : null}
+    </div>
+  );
+}
+
+type Askable = 'fard' | 'sunnahBefore' | 'sunnahAfter' | 'duha';
+type LateMode = 'late' | 'qada';
+
+/**
+ * Asked once per sheet when ticking a prayer or sunnah for a day that is over
+ * (owner 2026-12-14): forgot to log it, or missed it and makes it up now.
+ */
+function LateChoice({ onPick }: { onPick: (m: LateMode) => void }) {
+  return (
+    <div role="group" aria-label="مضى يومها، كيف تُسجَّل؟" className="mt-2 flex flex-col gap-1.5 rounded-[var(--radius-inner)] bg-gold/10 p-2.5">
+      <p className="text-[12px] font-semibold text-text-primary dark:text-text-on-dark">مضى يومها، فأيّهما؟</p>
+      <Button variant="soft" size="sm" className="min-h-11 justify-start text-start" onClick={() => onPick('late')}>
+        صلّيتها في وقتها ونسيت أسجّلها
+      </Button>
+      <Button variant="ghost" size="sm" className="min-h-11 justify-start text-start" onClick={() => onPick('qada')}>
+        فاتتني وأقضيها الآن
+      </Button>
+      <p className="text-[11px] text-text-muted text-pretty">الأولى تُحسب في يومها كاملة، والثانية قضاءٌ يُحسب اليوم. ويبقى اختيارك لبقية هذا اليوم.</p>
     </div>
   );
 }
@@ -270,6 +297,13 @@ export function PrayerDaySheet({ dateKey, onClose }: { dateKey: string | null; o
   const duha = duhaRakaat > 0;
   const male = gender === 'male';
   const madeUp = useMadeUp(dateKey ?? '');
+  // A day that is over: a tick is a late log or a make-up — asked once, then kept for this sheet.
+  const [mode, setMode] = useState<LateMode | null>(null);
+  const [pending, setPending] = useState<{ p: PrayerName; t: Askable } | null>(null);
+  useEffect(() => {
+    setMode(null);
+    setPending(null);
+  }, [dateKey]);
   if (!dateKey) return null;
   const over = sunnahDayOver(dateKey, null);
   const n = fardCountOf(day);
@@ -278,6 +312,26 @@ export function PrayerDaySheet({ dateKey, onClose }: { dateKey: string | null; o
     st.togglePrayer(dateKey, p, t);
     void hapticsService.selection();
   };
+  const apply = (m: LateMode, p: PrayerName, t: Askable) => {
+    if (m === 'late') {
+      if (t === 'duha') st.setDuha(dateKey, true);
+      else st.setPrayer(dateKey, p, t, true);
+    } else if (t === 'fard') makeUpFard(p, dateKey);
+    else makeUpSunnah(t === 'duha' ? 'duha' : `${p}:${t}`, dateKey, true);
+    void hapticsService.selection();
+  };
+  /** Tick what is not ticked yet — asking first, once, if its day is over. */
+  const tick = (p: PrayerName, t: Askable) => {
+    if (!sunnahDayOver(dateKey, t === 'duha' ? null : p)) return apply('late', p, t);
+    if (mode) return apply(mode, p, t);
+    setPending({ p, t });
+  };
+  const pick = (m: LateMode) => {
+    setMode(m);
+    setPending(null);
+    if (pending) apply(m, pending.p, pending.t);
+  };
+  const left = PRAYERS_ORDER.filter((p) => !day?.[p]?.fard && !madeUp(`${p}:fard`));
 
   return (
     <BottomSheet open onClose={onClose} title={`صلوات ${dayTitle(dateKey)}`}>
@@ -296,36 +350,64 @@ export function PrayerDaySheet({ dateKey, onClose }: { dateKey: string | null; o
           <p className="text-center text-sm text-text-muted py-4">رفع الله عنكِ الحرج، وكتب لكِ أجر ما كنتِ تعملين.</p>
         ) : (
           <>
-            {over ? (
+            {over && mode ? (
+              <div className="flex items-center gap-2 rounded-[var(--radius-inner)] bg-gold/10 ps-3.5 pe-1 py-1">
+                <p className="flex-1 text-[12px] leading-relaxed text-text-secondary dark:text-text-on-dark/80 text-pretty">
+                  {mode === 'late'
+                    ? 'ما تسجّله الآن صلّيته في وقته ونسيت تسجيله، فيُحسب في يومه كاملاً.'
+                    : 'ما تسجّله الآن تقضيه: الفرض صلاةُ قضاءٍ اليوم، والسنة بنصف نقاطها.'}
+                </p>
+                <Button variant="ghost" size="sm" className="min-h-11 shrink-0" onClick={() => setMode(null)}>
+                  تغيير
+                </Button>
+              </div>
+            ) : over ? (
               <p className="rounded-[var(--radius-inner)] bg-gold/10 px-3.5 py-2.5 text-[12px] leading-relaxed text-text-secondary dark:text-text-on-dark/80 text-pretty">
-                مضى هذا اليوم: الفروض تُسجَّل كما هي، أما السنن والضحى وأذكار الصلاة فتُسجَّل الآن قضاءً، ولها نصف نقاطها في الترتيب.
+                مضى هذا اليوم. عند أول ما تسجّله نسألك: صلّيته في وقته ونسيت تسجيله فيُحسب كاملاً، أم فاتك وتقضيه الآن فيُسجَّل قضاءً.
               </p>
             ) : null}
             <ul className="flex flex-col divide-y divide-black/[0.05] dark:divide-white/[0.06]">
               {PRAYERS_ORDER.map((p) => {
                 const done = !!day?.[p]?.fard;
+                const fardQada = !done && madeUp(`${p}:fard`);
+                const name = prayerName(p, dateKey, male);
                 return (
                   <li key={p} className="py-2.5 flex items-start gap-3">
                     <motion.button
                       type="button"
                       whileTap={{ scale: 0.88 }}
-                      onClick={() => toggle(p, 'fard')}
-                      aria-pressed={done}
-                      aria-label={`${prayerName(p, dateKey, male)}: ${done ? 'مؤدّاة، اضغط للإلغاء' : 'اضغط لتسجيلها'}`}
+                      onClick={() => {
+                        if (fardQada) {
+                          useQadaStore.getState().undoFard(p, dateKey);
+                          void hapticsService.selection();
+                        } else if (done) toggle(p, 'fard');
+                        else tick(p, 'fard');
+                      }}
+                      aria-pressed={done || fardQada}
+                      aria-label={`${name}: ${fardQada ? 'قُضيت، اضغط لإلغاء القضاء' : done ? 'مؤدّاة، اضغط للإلغاء' : 'اضغط لتسجيلها'}`}
                       className={[
                         'w-10 h-10 rounded-full inline-flex items-center justify-center shrink-0 transition-colors',
                         done
                           ? 'bg-[image:var(--gradient-teal)] text-on-accent'
-                          : 'ring-2 ring-black/[0.08] dark:ring-white/[0.1] text-text-muted hover:ring-teal/50',
+                          : fardQada
+                            ? 'bg-gold/15 ring-2 ring-gold/45 text-gold-dark dark:text-gold-light'
+                            : 'ring-2 ring-black/[0.08] dark:ring-white/[0.1] text-text-muted hover:ring-teal/50',
                       ].join(' ')}
                     >
-                      <Check size={18} strokeWidth={done ? 3 : 2} />
+                      {fardQada ? <History size={17} strokeWidth={2.4} /> : <Check size={18} strokeWidth={done ? 3 : 2} />}
                     </motion.button>
                     <div className="flex-1 min-w-0 pt-2">
-                      <p className={['font-display font-bold text-[16px] leading-tight', done ? 'text-teal dark:text-teal-light' : 'text-text-primary dark:text-text-on-dark'].join(' ')}>
-                        {prayerName(p, dateKey, male)}
+                      <p className={['font-display font-bold text-[16px] leading-tight flex items-center gap-1.5', done ? 'text-teal dark:text-teal-light' : 'text-text-primary dark:text-text-on-dark'].join(' ')}>
+                        {name}
+                        {fardQada ? <QadaTag /> : null}
                       </p>
-                      <PrayerExtras dateKey={dateKey} prayer={p} male={male} onToggle={(t) => toggle(p, t)} />
+                      <PrayerExtras
+                        dateKey={dateKey}
+                        prayer={p}
+                        male={male}
+                        fardMadeUp={fardQada}
+                        onToggle={(t) => ((t === 'sunnahBefore' || t === 'sunnahAfter') && !day?.[p]?.[t] ? tick(p, t) : toggle(p, t))}
+                      />
                       {p === 'fajr' ? (
                         <div className="mt-1.5 flex flex-col items-start gap-1.5">
                           <SunnahChip
@@ -333,34 +415,44 @@ export function PrayerDaySheet({ dateKey, onClose }: { dateKey: string | null; o
                             done={duha}
                             qada={madeUp('duha')}
                             onClick={() => {
-                              st.setDuha(dateKey, !duha);
+                              if (!duha) return tick(p, 'duha');
+                              st.setDuha(dateKey, false);
                               void hapticsService.selection();
                             }}
                           />
                           {duha ? (
                             <DuhaRakaatPicker
                               value={duhaRakaat}
-                              onPick={(n) => {
-                                st.setDuha(dateKey, true, n);
+                              onPick={(r) => {
+                                // A made-up Duha stays made up as its count changes.
+                                if (madeUp('duha')) makeUpSunnah('duha', dateKey, true, r);
+                                else st.setDuha(dateKey, true, r);
                                 void hapticsService.selection();
                               }}
                             />
                           ) : null}
                         </div>
                       ) : null}
+                      {pending?.p === p ? <LateChoice onPick={pick} /> : null}
                     </div>
                   </li>
                 );
               })}
             </ul>
-            <Button
-              variant={n === 5 ? 'ghost' : 'primary'}
-              fullWidth
-              haptic="medium"
-              onClick={() => st.setAllFard(dateKey, n !== 5)}
-            >
-              {n === 5 ? 'إلغاء تسجيل الفروض' : 'صلّيتُ الفروض الخمسة كلها'}
-            </Button>
+            {left.length ? (
+              <Button
+                variant="primary"
+                fullWidth
+                haptic="medium"
+                onClick={() => left.forEach((p) => st.setPrayer(dateKey, p, 'fard', true))}
+              >
+                {left.length === 5 ? 'صلّيتُ الفروض الخمسة كلها' : 'صلّيتُ ما بقي منها في وقته'}
+              </Button>
+            ) : n ? (
+              <Button variant="ghost" fullWidth haptic="medium" onClick={() => st.setAllFard(dateKey, false)}>
+                إلغاء تسجيل الفروض
+              </Button>
+            ) : null}
           </>
         )}
       </div>

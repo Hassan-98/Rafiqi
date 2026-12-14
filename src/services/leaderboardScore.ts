@@ -269,8 +269,8 @@ function lateValue(s: ScoreInput, r: SunnahQada): number {
   if (r.slot === 'duha') return Math.min(r.rakaat, duhaRakaatOf(s.duha[r.forDay]), LB.duhaMax) * LB.duha;
   if (r.slot === 'qiyam') return Math.min(r.rakaat, s.qiyam[r.forDay]?.rakaat ?? 0, LB.qiyamMax) * LB.qiyam;
   if (r.slot === 'witr') return s.qiyam[r.forDay]?.witr ? LB.witr : 0;
-  const [p, type] = r.slot.split(':') as [PrayerName, 'sunnahBefore' | 'sunnahAfter' | 'adhkar'];
-  if (!s.prayerLog[r.forDay]?.[p]?.[type]) return 0;
+  const [p, type] = r.slot.split(':') as [PrayerName, 'sunnahBefore' | 'sunnahAfter' | 'adhkar' | 'fard'];
+  if (type === 'fard' || !s.prayerLog[r.forDay]?.[p]?.[type]) return 0; // a fard made up scores as fard qada (`paid`)
   if (type === 'adhkar') return (AFTER_SECONDS[p] / 60) * LB.wirdPerMinute;
   return (rawatibOn(r.forDay, s.gender === 'male').find((x) => x.prayer === p && x.type === type)?.rakaat ?? 0) * LB.rawatib;
 }

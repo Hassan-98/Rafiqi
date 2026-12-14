@@ -2,9 +2,11 @@ import { create } from 'zustand';
 import { persist } from 'zustand/middleware';
 import { safeStorage } from '@/store/safeStorage';
 import { useProgressStore } from '@/store/progressStore';
-import { toast } from '@/store/toastStore';
+import type { PrayerName } from '@/types';
 import {
   DEFAULT_SETTINGS,
+  dateOf,
+  dayLabelAr,
   keyOf,
   sunnahQadaId,
   type FastDebt,
@@ -23,11 +25,19 @@ const makeId = () => `${Date.now().toString(36)}${Math.floor(Math.random() * 1e6
 interface QadaState extends QadaData {
   sunnahs: SunnahQada[];
   /**
-   * A past day's sunnah logged (`delta` > 0) or taken back (< 0) after its day
-   * was over — called by the prayer and qiyam stores, so every path (sheets,
-   * Home, programs) records it as قضاء. Never call it for an on-time log.
+   * A make-up of a past day's `slot` (`delta` > 0, qadaActions — only when the
+   * user said «فاتتني وأقضيها الآن»), or taken back (< 0: the prayer and qiyam
+   * stores, on any untick). Credited to the day it was first made up.
    */
-  noteSunnah: (slot: SunnahSlot, forDay: string, delta: number) => void;
+  noteSunnah: (slot: SunnahSlot, forDay: string, delta: number, debt?: string) => void;
+  /**
+   * A past day's fard made up now («فاتتني وأقضيها الآن»): paid today like any
+   * fard qada, owed for its day (a debt added unless one already names that day),
+   * the day itself left unticked. Linked by a `${p}:fard` record for its undo.
+   */
+  makeUpFard: (p: PrayerName, forDay: string) => void;
+  /** Take a fard make-up back: its paid, the debt it added, its record. */
+  undoFard: (p: PrayerName, forDay: string) => void;
   addDebt: (d: NewDebt) => string;
   removeDebt: (id: string) => void;
   /** +1 (or −1) of a prayer or the fast on a day (default today). Never below 0. */
@@ -72,14 +82,33 @@ export const useQadaStore = create<QadaState>()(
           return { paid };
         }),
 
-      noteSunnah: (slot, forDay, delta) => {
+      noteSunnah: (slot, forDay, delta, debt) => {
         const id = sunnahQadaId(slot, forDay);
         const prev = get().sunnahs.find((x) => x.id === id);
         const rakaat = Math.max(0, (prev?.rakaat ?? 0) + delta);
         if (rakaat === (prev?.rakaat ?? 0)) return;
         const rest = get().sunnahs.filter((x) => x.id !== id);
-        set({ sunnahs: rakaat ? [{ id, slot, forDay, day: prev?.day ?? keyOf(new Date()), rakaat, at: Date.now() }, ...rest] : rest });
-        if (!prev) toast.success('سُجّلت قضاءً، تقبّل الله', 'مضى يومها، فلها نصف نقاطها في الترتيب');
+        const next: SunnahQada = { id, slot, forDay, day: prev?.day ?? keyOf(new Date()), rakaat, at: Date.now(), debt: prev?.debt ?? debt };
+        set({ sunnahs: rakaat ? [next, ...rest] : rest });
+      },
+
+      makeUpFard: (p, forDay) => {
+        if (get().sunnahs.some((x) => x.id === sunnahQadaId(`${p}:fard`, forDay))) return;
+        const label = dayLabelAr(dateOf(forDay));
+        const owed = get().debts.some(
+          (d) => d.kind === 'prayer' && (d.counts[p] ?? 0) > 0 && (d.day === forDay || (d.source === 'log' && d.note === label)),
+        );
+        const debt = owed ? undefined : get().addDebt({ kind: 'prayer', counts: { [p]: 1 }, source: 'log', note: label, day: forDay });
+        get().bump(p, 1);
+        get().noteSunnah(`${p}:fard`, forDay, 1, debt);
+      },
+
+      undoFard: (p, forDay) => {
+        const r = get().sunnahs.find((x) => x.id === sunnahQadaId(`${p}:fard`, forDay));
+        if (!r) return;
+        get().bump(p, -1, r.day);
+        if (r.debt) get().removeDebt(r.debt);
+        get().noteSunnah(r.slot, forDay, -r.rakaat);
       },
 
       dismiss: (keys) => set((s) => ({ dismissed: [...new Set([...s.dismissed, ...keys])] })),

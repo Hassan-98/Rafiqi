@@ -5,7 +5,7 @@
  */
 import assert from 'node:assert/strict';
 import { scoreDay, wirdWeight, LB, type ScoreInput, type WirdInput } from '@/services/leaderboardScore';
-import { SUNNAH_QADA_SHARE, type SunnahQada } from '@/services/qadaPlan';
+import { QADA_POINTS, SUNNAH_QADA_SHARE, type SunnahQada } from '@/services/qadaPlan';
 import { CHORES, choreOf, choresFor } from '@/data/houseChores';
 import type { MushafiSession } from '@/store/mushafiStore';
 import { briefAdhkar, eveningAdhkar, morningAdhkar, sleepAdhkar } from '@/data/adhkar';
@@ -403,6 +403,26 @@ const range = (a: number, z: number) => Array.from({ length: z - a + 1 }, (_, i)
   // Taken back on Y (no longer logged): nothing is paid for it.
   s.prayerLog[Y]!.dhuhr = { fard: true };
   assert.equal(part(s, 'qadaSunnah', K), Math.round((4 * LB.duha + LB.witr) * SUNNAH_QADA_SHARE));
+}
+
+// ── «تسجيل متأخر» or «قضاء» for a past day (owner 2026-12-14) ──
+{
+  const sq = (slot: SunnahQada['slot'], forDay: string, day: string, rakaat = 1, debt?: string): SunnahQada => ({ id: `${slot}@${forDay}`, slot, forDay, day, rakaat, at: 0, debt });
+  // تسجيل متأخر: ticked on Y on K, no record — Y keeps its full value, K gains nothing.
+  const late = base();
+  late.prayerLog = { [Y]: { asr: { fard: true }, dhuhr: { sunnahBefore: true } } };
+  late.qada = { debts: [], paid: {}, sunnahs: [] };
+  assert.equal(part(late, 'fard', Y), LB.fard, 'late fard: full, on its day');
+  assert.equal(part(late, 'rawatib', Y), 4 * LB.rawatib, 'late sunnah: full, on its day');
+  assert.equal(part(late, 'qada', K) + part(late, 'qadaSunnah', K), 0, 'nothing on the day it was logged');
+  // قضاء: Y's asr stays unticked; paid on K as fard qada; its sunnah at half on K.
+  const qada = base();
+  qada.prayerLog = { [Y]: { dhuhr: { sunnahBefore: true } } };
+  qada.qada = { debts: [], paid: { [K]: { asr: 1 } }, sunnahs: [sq('asr:fard', Y, K, 1, 'd1'), sq('dhuhr:sunnahBefore', Y, K)] };
+  assert.equal(part(qada, 'fard', Y), 0, 'a fard made up never counts as prayed on its day');
+  assert.equal(part(qada, 'rawatib', Y), 0, 'its sunnah leaves Y');
+  assert.equal(part(qada, 'qada', K), QADA_POINTS.prayer, 'the fard scores as fard qada on K');
+  assert.equal(part(qada, 'qadaSunnah', K), Math.round(4 * LB.rawatib * SUNNAH_QADA_SHARE), 'the fard link record adds nothing twice');
 }
 
 console.log('leaderboardScore: all checks passed');

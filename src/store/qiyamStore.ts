@@ -6,13 +6,12 @@ import { useProgressStore } from './progressStore';
 import { logActivity } from './activityLogStore';
 import { useQadaStore } from './qadaStore';
 
-/** A past night logged (or changed) once its night is over is a make-up (قضاء): note what changed. */
+/** A night lowered or removed gives back its make-up first (qadaActions.makeUpNight records one, when asked for). */
 function noteLate(nightKey: string, prev: QiyamNight | undefined, next: Pick<QiyamNight, 'rakaat' | 'witr'> | undefined) {
-  if (nightKey >= qiyamNightKey()) return;
   const qada = useQadaStore.getState();
   const rak = (next?.rakaat ?? 0) - (prev?.rakaat ?? 0);
-  if (rak) qada.noteSunnah('qiyam', nightKey, rak);
-  if (!!next?.witr !== !!prev?.witr) qada.noteSunnah('witr', nightKey, next?.witr ? 1 : -1);
+  if (rak < 0) qada.noteSunnah('qiyam', nightKey, rak);
+  if (prev?.witr && !next?.witr) qada.noteSunnah('witr', nightKey, -1);
 }
 
 /**

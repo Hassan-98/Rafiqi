@@ -31,6 +31,7 @@ import {
   nPrayers,
   numAr,
   prayerTotals,
+  sunnahQadaId,
   unloggedFardSuggestions,
 } from '@/services/qadaPlan';
 import { toArabicDigits } from '@/utils/arabicFormat';
@@ -131,12 +132,17 @@ function Suggestions() {
   const dismissed = useQadaStore((s) => s.dismissed);
   const excused = usePrayerLogStore((s) => s.excused);
   const log = usePrayerLogStore((s) => s.log);
+  const sunnahs = useQadaStore((s) => s.sunnahs);
   const offset = useCalendarPrefs((s) => s.hijriOffset);
   const [more, setMore] = useState(false);
 
   const today = new Date();
   const ex = excusedRamadanSuggestions(excused, { debts, dismissed }, keyOf(today), offset);
-  const lg = unloggedFardSuggestions(log, excused, dismissed, today);
+  // A fard made up from its day's sheet is answered already.
+  const madeUp = new Set(sunnahs.filter((r) => r.slot.endsWith(':fard')).map((r) => r.id));
+  const lg = unloggedFardSuggestions(log, excused, dismissed, today)
+    .map((s) => ({ ...s, prayers: s.prayers.filter((p) => !madeUp.has(sunnahQadaId(`${p}:fard`, s.day))) }))
+    .filter((s) => s.prayers.length);
   if (!ex.length && !lg.length) return null;
   const store = useQadaStore.getState();
 
@@ -186,7 +192,7 @@ function Suggestions() {
                   size="sm"
                   className="min-h-11"
                   onClick={() => {
-                    store.addDebt({ kind: 'prayer', counts: Object.fromEntries(s.prayers.map((p) => [p, 1])), source: 'log', note: dayLabelAr(dateOf(s.day)) });
+                    store.addDebt({ kind: 'prayer', counts: Object.fromEntries(s.prayers.map((p) => [p, 1])), source: 'log', note: dayLabelAr(dateOf(s.day)), day: s.day });
                     store.dismiss([`log:${s.day}`]);
                     toast.success(`أُضيفت ${nPrayers(s.prayers.length)} إلى ما عليك`);
                   }}
@@ -213,7 +219,8 @@ function Suggestions() {
 /** What was paid — and the sunnahs made up — newest day first. */
 function History() {
   const paid = useQadaStore((s) => s.paid);
-  const sunnahs = useQadaStore((s) => s.sunnahs);
+  // A fard made up from its day shows in `paid`; these are the sunnahs.
+  const sunnahs = useQadaStore((s) => s.sunnahs).filter((r) => !r.slot.endsWith(':fard'));
   const male = useSettingsStore((s) => s.gender) === 'male';
   const [limit, setLimit] = useState(30);
   const days = [...new Set([...Object.keys(paid), ...sunnahs.map((r) => r.day)])].sort().reverse();
@@ -260,7 +267,8 @@ function History() {
                   onConfirm={() => useQadaStore.setState((s) => {
                     const next = { ...s.paid };
                     delete next[k];
-                    return { paid: next };
+                    // Its fard made up from their days go back to owed (their debts stay).
+                    return { paid: next, sunnahs: s.sunnahs.filter((r) => !(r.day === k && r.slot.endsWith(':fard'))) };
                   })}
                 />
               ) : null}

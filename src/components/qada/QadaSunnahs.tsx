@@ -5,6 +5,7 @@ import { SunnahChip } from '@/components/modules/PrayerDaySheet';
 import { useQadaStore } from '@/store/qadaStore';
 import { useSettingsStore } from '@/store/settingsStore';
 import { RAWATIB, duhaRakaatOf, rawatibOn, sunnahDayOver, usePrayerLogStore, type DuhaEntry, type PrayerDayLog } from '@/store/prayerLogStore';
+import { makeUpNight, makeUpSunnah, toastMadeUp } from '@/services/qadaActions';
 import { qiyamNightKey, useQiyamStore, type QiyamNight } from '@/store/qiyamStore';
 import { hapticsService } from '@/services/HapticsService';
 import { PRAYER_AR, SUNNAH_QADA_SHARE, dateOf, dayLabelAr, keyOf, sunnahQadaId, type SunnahQada, type SunnahSlot } from '@/services/qadaPlan';
@@ -70,18 +71,18 @@ export function missedSunnahs(s: Sources, sunnahs: readonly SunnahQada[], male: 
     .filter((x) => x.slots.length);
 }
 
-/** Make a missed sunnah up now (the stores record it as قضاء), or take a make-up back. */
+/** Make a missed sunnah up now (always قضاء here), or take a make-up back. */
 function setMadeUp(slot: Kept, d: string, on: boolean) {
   void hapticsService.selection();
-  if (slot === 'duha') return usePrayerLogStore.getState().setDuha(d, on);
-  if (slot === 'witr') {
-    const q = useQiyamStore.getState();
-    const n = q.nights[d];
-    if (!on && n && !n.rakaat) return q.removeNight(d); // only the witr was made up: no night left
-    return q.logNight({ nightKey: d, rakaat: n?.rakaat ?? 0, witr: on, minutes: n?.minutes });
+  if (slot !== 'witr') return makeUpSunnah(slot, d, on);
+  const q = useQiyamStore.getState();
+  const n = q.nights[d];
+  if (on) {
+    makeUpNight(d, { rakaat: n?.rakaat ?? 0, witr: true, minutes: n?.minutes });
+    return toastMadeUp();
   }
-  const [p, type] = slot.split(':') as [PrayerName, 'sunnahBefore' | 'sunnahAfter'];
-  usePrayerLogStore.getState().setPrayer(d, p, type, on);
+  if (n && !n.rakaat) return q.removeNight(d); // only the witr was made up: no night left
+  q.logNight({ nightKey: d, rakaat: n?.rakaat ?? 0, witr: false, minutes: n?.minutes });
 }
 
 /**
@@ -102,7 +103,7 @@ export function QadaSunnahs() {
   return (
     <div className="flex flex-col gap-6">
       <section className="flex flex-col gap-2.5">
-        <SectionTitle title="فاتتك هذا الأسبوع" subtitle="من سننك التي تحافظ عليها. اضغط ما قضيته فيُسجَّل قضاءً" />
+        <SectionTitle title="فاتتك هذا الأسبوع" subtitle="للقضاء: ما فاتك من سننك التي تحافظ عليها. اضغط ما قضيته فيُسجَّل قضاءً" />
         {missed.length ? (
           <Card className="p-1.5 divide-y divide-black/[0.05] dark:divide-white/[0.06]">
             {missed.map(({ day, slots }) => (
@@ -130,7 +131,7 @@ export function QadaSunnahs() {
           </Card>
         )}
         <p className="px-1 text-[11.5px] text-text-muted text-pretty">
-          ما تقضيه يُحسب في يوم قضائه بـ{share}٪ من نقاطه، ويظهر عليه «قضاء» في يومه. وكل سنة تسجّلها ليوم مضى تُسجَّل كذلك.
+          ما تقضيه يُحسب في يوم قضائه بـ{share}٪ من نقاطه، ويظهر عليه «قضاء» في يومه. وإن صلّيتها في وقتها ونسيت تسجيلها فلا تقضها هنا: سجّلها من يومها في صفحة الصلاة، فتُحسب كاملة.
         </p>
       </section>
 

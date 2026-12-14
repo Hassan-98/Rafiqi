@@ -151,8 +151,9 @@ interface PrayerLogState {
 }
 
 /**
- * A sunnah logged once its day is over is a make-up (قضاء). The isha's
- * (its sunnah, its adhkar) keeps until 4am — logged after praying late.
+ * A prayer's day is over — what is ticked for it now is either a late log
+ * (prayed, not recorded) or a make-up (قضاء), the user's choice (owner
+ * 2026-12-14). The isha's keeps until 4am — logged after praying late.
  * ponytail: a fixed 4am, not the real fajr time; read the day's times if it matters.
  */
 export function sunnahDayOver(dateKey: string, prayer: PrayerName | null, now = new Date()): boolean {
@@ -162,15 +163,19 @@ export function sunnahDayOver(dateKey: string, prayer: PrayerName | null, now = 
 
 const LATE_TYPES = ['sunnahBefore', 'sunnahAfter', 'adhkar'] as const;
 
-/** What changed in a day's sunnahs and adhkar after the day was over goes to the qada record. */
+/**
+ * A plain tick is a log, never a make-up (that is qadaActions.makeUpSunnah, asked
+ * for): this only takes a make-up record back when what it covered is unticked,
+ * whatever the path (the sheet, Home, a widget).
+ */
 function noteLate(dateKey: string, before: PrayerDayLog | undefined, after: PrayerDayLog | undefined) {
+  const qada = useQadaStore.getState();
   for (const p of PRAYERS_ORDER) {
-    if (!sunnahDayOver(dateKey, p)) continue;
     for (const t of LATE_TYPES) {
-      const was = !!before?.[p]?.[t];
-      const is = !!after?.[p]?.[t];
-      if (was !== is) useQadaStore.getState().noteSunnah(`${p}:${t}`, dateKey, is ? 1 : -1);
+      if (before?.[p]?.[t] && !after?.[p]?.[t]) qada.noteSunnah(`${p}:${t}`, dateKey, -1);
     }
+    // Prayed on its day after all: no longer a make-up.
+    if (!before?.[p]?.fard && after?.[p]?.fard) qada.undoFard(p, dateKey);
   }
 }
 
@@ -276,7 +281,7 @@ export const usePrayerLogStore = create<PrayerLogState>()(
           return { duha };
         });
         const delta = duhaRakaatOf(get().duha[dateKey]) - was;
-        if (delta && sunnahDayOver(dateKey, null)) useQadaStore.getState().noteSunnah('duha', dateKey, delta);
+        if (delta < 0) useQadaStore.getState().noteSunnah('duha', dateKey, delta); // a lowered day gives back its make-up first
       },
 
       getDayLog: (dateKey) => get().log[dateKey] ?? {},
