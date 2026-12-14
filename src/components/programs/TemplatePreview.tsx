@@ -1,11 +1,11 @@
 import { useMemo, useState } from 'react';
 import { useNavigate } from 'react-router';
-import { BadgeCheck, BellRing, CalendarDays, Flag, Repeat, ShieldAlert, TrendingUp } from 'lucide-react';
+import { BadgeCheck, BellRing, CalendarDays, Clock, Flag, Repeat, ShieldAlert, TrendingUp } from 'lucide-react';
 import { Card } from '@/components/ui/Card';
 import { Button } from '@/components/ui/Button';
 import { Toggle } from '@/components/ui/Toggle';
 import { TextInput } from '@/components/ui/TextInput';
-import { ArchMotif, Medallion, SectionTitle } from '@/components/ui/Ornament';
+import { ArchMotif, Medallion, SectionTitle, Star8 } from '@/components/ui/Ornament';
 import { Field, Pill, Segmented, fieldClass } from '@/components/study/studyUi';
 import { useProgramsStore } from '@/store/programsStore';
 import { useSettingsStore } from '@/store/settingsStore';
@@ -15,7 +15,7 @@ import { rescheduleAllPrograms } from '@/services/programsReminders';
 import {
   AUTO_KINDS, lengthText, milestonesOf, phasesOf, programDef, rangeText, stepTextOn, type ProgramRun,
 } from '@/store/programsModel';
-import { LEVEL_LABEL, daysAr, type Grace, type ProgramTemplate, type ReminderSpec } from '@/data/programsCatalog';
+import { CATEGORIES, LEVEL_LABEL, daysAr, type Grace, type ProgramTemplate, type ReminderSpec } from '@/data/programsCatalog';
 import { dayKey, shiftKey } from '@/store/studyModel';
 import { toArabicDigits as ar } from '@/utils/arabicFormat';
 import { IconChip, InfoRow, SourceQuote, StepStairs, isRunning, useProgramEvals } from './programsUi';
@@ -75,10 +75,14 @@ export function TemplatePreview({ tpl }: { tpl: ProgramTemplate }) {
   const [name, setName] = useState('');
   const [days, setDays] = useState(tpl.steps.length);
   const [linkRef, setLinkRef] = useState<string | undefined>(
-    () => counters.find((c) => /[اأإ]?ستغفر/.test(c.name))?.id,
+    () => counters.find((c) => new RegExp(tpl.linkMatch ?? 'ستغفر').test(c.name))?.id,
   );
   const def = useMemo(() => programDef({ templateId: tpl.id, days, name }), [tpl.id, days, name]);
   const auto = AUTO_KINDS.has(tpl.verify);
+  const marks = milestonesOf(def);
+  // «تمّ» programs: the target is a day's index (tawbah7) or constant — nothing climbs.
+  const grows = def.unit !== 'check' && def.steps[0] !== def.steps[def.steps.length - 1];
+  const category = CATEGORIES.find((c) => c.id === tpl.category)?.title;
 
   const go = () => {
     if (tpl.needsName && !name.trim()) {
@@ -110,7 +114,9 @@ export function TemplatePreview({ tpl }: { tpl: ProgramTemplate }) {
         <div className="relative flex items-start gap-4">
           <IconChip def={tpl} size={56} />
           <div className="min-w-0 flex-1">
-            <p className="text-[11.5px] text-text-muted">{LEVEL_LABEL[tpl.level]}</p>
+            <p className="text-[11.5px] text-text-muted">
+              {[category, LEVEL_LABEL[tpl.level]].filter(Boolean).join(' · ')}
+            </p>
             <h2 className="mt-0.5 text-xl font-display font-bold leading-snug text-text-primary dark:text-text-on-dark text-balance">{def.title}</h2>
             <p className="mt-1 text-[13px] text-text-secondary dark:text-text-on-dark/75 text-pretty">{tpl.short}</p>
           </div>
@@ -118,8 +124,8 @@ export function TemplatePreview({ tpl }: { tpl: ProgramTemplate }) {
         <div className="relative mt-4 grid grid-cols-3 gap-2 text-center">
           {[
             { icon: <CalendarDays size={15} />, v: lengthText(def) },
-            { icon: <TrendingUp size={15} />, v: rangeText(def) },
-            { icon: <Flag size={15} />, v: `${ar(milestonesOf(def).length)} محطات` },
+            grows ? { icon: <TrendingUp size={15} />, v: rangeText(def) } : { icon: <Flag size={15} />, v: `${ar(marks.length)} محطات` },
+            tpl.perDay ? { icon: <Clock size={15} />, v: tpl.perDay } : { icon: <Flag size={15} />, v: `${ar(marks.length)} محطات` },
           ].map((x, i) => (
             <div key={i} className="rounded-2xl bg-white/60 dark:bg-white/[0.05] px-2 py-2.5 ring-1 ring-black/[0.04] dark:ring-white/[0.06]">
               <span className="mx-auto mb-1 flex justify-center text-gold-dark dark:text-gold-light">{x.icon}</span>
@@ -128,6 +134,22 @@ export function TemplatePreview({ tpl }: { tpl: ProgramTemplate }) {
           ))}
         </div>
       </Card>
+
+      {tpl.gains?.length ? (
+        <section className="flex flex-col gap-2.5">
+          <SectionTitle title="ما تكسبه" />
+          <Card className="p-4">
+            <ul className="flex flex-col gap-2.5">
+              {tpl.gains.map((g) => (
+                <li key={g} className="flex items-start gap-2.5 text-[13.5px] leading-relaxed text-text-primary dark:text-text-on-dark text-pretty">
+                  <Star8 size={14} filled className="mt-1 shrink-0 text-gold" />
+                  {g}
+                </li>
+              ))}
+            </ul>
+          </Card>
+        </section>
+      ) : null}
 
       <section className="flex flex-col gap-2.5">
         <SectionTitle title="لماذا هذا البرنامج" />
@@ -141,8 +163,16 @@ export function TemplatePreview({ tpl }: { tpl: ProgramTemplate }) {
       <section className="flex flex-col gap-2.5">
         <SectionTitle title="كيف يتدرّج" subtitle={def.dueOn ? 'الأيام الأخرى استراحة لا تُحتسب' : `${daysAr(def.steps.length)}، خطوةٌ كل يوم`} />
         <Card className="p-4 flex flex-col gap-3">
-          <StepStairs steps={def.steps} />
+          {grows ? <StepStairs steps={def.steps} /> : null}
           <PhaseList def={def} run={{ name }} />
+          <div className="flex flex-wrap items-center gap-1.5 border-t border-black/[0.05] dark:border-white/[0.06] pt-3">
+            <span className="text-[12px] text-text-muted">محطات الطريق:</span>
+            {marks.map((m) => (
+              <span key={m.step} className="inline-flex items-center gap-1 rounded-full bg-gold/10 px-2 py-0.5 text-[11.5px] font-semibold text-gold-dark dark:text-gold-light">
+                <Star8 size={10} filled={m.kind === 'final'} className="text-gold" /> {m.label}
+              </span>
+            ))}
+          </div>
         </Card>
       </section>
 

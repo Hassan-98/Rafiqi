@@ -1,7 +1,8 @@
 import { useMemo, type ReactNode } from 'react';
 import {
-  AlarmClock, BadgeCheck, BookOpen, BookOpenCheck, Footprints, Hand, House, MoonStar, Moon, Pause, ShieldCheck, Sparkles, Sun,
-  TrendingUp, type LucideIcon,
+  AlarmClock, BadgeCheck, BookMarked, BookOpen, BookOpenCheck, CalendarHeart, Flower2, Footprints, GraduationCap, Hand, HandCoins,
+  HeartHandshake, House, Leaf, MessageCircleOff, MoonStar, Moon, Pause, ShieldCheck, Sparkles, Sun, Sunrise, TrendingUp, Users,
+  type LucideIcon,
 } from 'lucide-react';
 import { Mosque } from '@/components/icons/Mosque';
 import { Star8 } from '@/components/ui/Ornament';
@@ -9,7 +10,10 @@ import { useProgramsStore } from '@/store/programsStore';
 import { useProgramSources } from '@/services/programsSources';
 import { useNow } from '@/components/study/studyUi';
 import { evaluateRun, milestonesOf, type DayEval, type DayState, type RunEval } from '@/store/programsModel';
-import type { ProgramIcon, ProgramTemplate, Source } from '@/data/programsCatalog';
+import { seasonOf, templateById, templatesFor, type ProgramIcon, type ProgramTemplate, type Season, type Source } from '@/data/programsCatalog';
+import { useSettingsStore } from '@/store/settingsStore';
+import { useCalendarPrefs } from '@/services/calendarEvents';
+import { toHijri } from '@/services/HijriService';
 import { parseKey } from '@/store/studyModel';
 import { toArabicDigits as ar } from '@/utils/arabicFormat';
 
@@ -25,8 +29,21 @@ const GLYPH: Record<Exclude<ProgramIcon, 'mosque'>, LucideIcon> = {
   khatma: BookOpenCheck,
   fast: Moon,
   shield: ShieldCheck,
+  heart: HeartHandshake,
+  family: Users,
+  tongue: MessageCircleOff,
+  calm: Leaf,
+  sadaqah: HandCoins,
+  ilm: GraduationCap,
+  salawat: Flower2,
+  kahf: BookMarked,
+  season: CalendarHeart,
+  tawbah: Sunrise,
   custom: TrendingUp,
 };
+
+/** The noun a count is shown in («١٢ / ٢٠ صفحة»). */
+export const UNIT_WORD: Partial<Record<ProgramTemplate['unit'], string>> = { pages: 'صفحة', rakaat: 'ركعة', minutes: 'دقيقة' };
 
 export function ProgramGlyph({ icon, size = 20, className = '' }: { icon: ProgramIcon; size?: number; className?: string }) {
   if (icon === 'mosque') return <Mosque size={size} className={className} />;
@@ -55,6 +72,21 @@ export function useProgramEvals() {
 }
 
 export const isRunning = (status: string, ev: RunEval | undefined) => status === 'active' && !ev?.finishedOn;
+
+/** The Hijri season now and its programs for this user (null outside a season). */
+export function useSeason(): { season: Season; items: ProgramTemplate[] } | null {
+  const offset = useCalendarPrefs((s) => s.hijriOffset);
+  const gender = useSettingsStore((s) => s.gender);
+  const now = useNow(60 * 60_000);
+  return useMemo(() => {
+    const h = toHijri(new Date(now), offset);
+    const season = seasonOf(h.month, h.day);
+    if (!season) return null;
+    const allowed = new Set(templatesFor(gender).map((t) => t.id));
+    const items = season.ids.filter((id) => allowed.has(id)).map((id) => templateById(id)!);
+    return items.length ? { season, items } : null;
+  }, [now, offset, gender]);
+}
 
 export const STATE_LABEL: Record<DayState, string> = {
   done: 'تمّ',

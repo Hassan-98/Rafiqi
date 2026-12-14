@@ -91,6 +91,8 @@ const states = (r: ProgramRun, s: ProgramSources, now: Date) => evaluateRun(r, s
   const len: Record<string, number> = {
     jamaah21: 21, takbeer40: 40, onTime40: 40, rawatib35: 35, duha30: 30, qiyam30: 30,
     adhkar30: 30, istighfar40: 40, quran60: 60, khatma30: 30, fastMonThu: 13, quitHabit: 40,
+    tawbah7: 7, birr30: 30, silat21: 21, sadaqah30: 30, tongue40: 40, anger21: 21, salawat30: 30, kahfFriday: 8,
+    ilm30: 30, dhulHijja10: 10, ramadanLast10: 10,
   };
   for (const t of PROGRAM_TEMPLATES) {
     assert.equal(t.steps.length, len[t.id], `${t.id} length`);
@@ -99,7 +101,11 @@ const states = (r: ProgramRun, s: ProgramSources, now: Date) => evaluateRun(r, s
     assert.ok(t.reminders.length > 0, `${t.id} has a reminder`);
     if (t.next) assert.ok(templateById(t.next), `${t.id} → ${t.next} exists`);
   }
-  assert.equal(templateById('qiyam30')!.steps.at(-1), 11);
+  for (const t of PROGRAM_TEMPLATES) {
+    assert.ok(t.perDay && t.gains?.length, `${t.id} says what a day takes and what it gives`);
+    for (let i = 0; i < t.steps.length; i++) assert.ok(t.stepText(t.steps[i], { male: true, weekday: 5 }), `${t.id} step ${i} has text`);
+  }
+  assert.equal(templateById('tawbah7')!.stepText(7, { male: true }), 'عبادةٌ صغيرة تختارها لتداوم عليها');
   assert.equal(templateById('istighfar40')!.steps.at(-1), 1000);
   assert.equal(templateById('quran60')!.steps.at(-1), 20);
   const men = templatesFor('male').map((t) => t.id);
@@ -256,6 +262,28 @@ const states = (r: ProgramRun, s: ProgramSources, now: Date) => evaluateRun(r, s
   const qs = src({ mushafi: { days: { [k(0)]: [1] } }, readingDays: { [k(1)]: 3 } });
   const qev = evaluateRun(q, qs, at(k(1), 21));
   assert.deepEqual(qev.days.map((d) => d.state), ['done', 'done']);
+}
+
+// ── صلة الرحم: parents (any deed) and kin (real contact) from the silat log ──
+{
+  const people = [
+    { id: 'm', relation: 'mother' },
+    { id: 'u', relation: 'uncleM' },
+    { id: 'n', relation: 'neighbor' },
+  ];
+  const sil = (...entries: { personId: string; type: 'visit' | 'dua' | 'call'; day: string }[]) => src({ silat: { people, entries } });
+  const birr = run({ templateId: 'birr30' });
+  assert.equal(evaluateRun(birr, sil({ personId: 'm', type: 'dua', day: k(0) }), at(k(0), 21)).today!.state, 'done', 'a du\'a for a parent counts');
+  assert.equal(evaluateRun(birr, sil({ personId: 'u', type: 'visit', day: k(0) }), at(k(0), 21)).today!.state, 'pending', 'an uncle is not a parent');
+  const kin = run({ templateId: 'silat21' });
+  assert.equal(evaluateRun(kin, sil({ personId: 'u', type: 'call', day: k(0) }), at(k(0), 21)).today!.state, 'done');
+  assert.equal(evaluateRun(kin, sil({ personId: 'u', type: 'dua', day: k(0) }), at(k(0), 21)).today!.state, 'pending', 'du\'a is not contact');
+  assert.equal(evaluateRun(kin, sil({ personId: 'n', type: 'visit', day: k(0) }), at(k(0), 21)).today!.state, 'pending', 'a neighbour is not kin');
+  assert.equal(evaluateRun(kin, src({ silat: { people: [{ ...people[1], deletedAt: 1 }], entries: [{ personId: 'u', type: 'call', day: k(0) }] } }), at(k(0), 21)).today!.state, 'pending', 'a removed person no longer counts');
+  // Friday-only: the Kahf program rests the other six days.
+  const kahf = run({ templateId: 'kahfFriday' });
+  assert.deepEqual(states(kahf, src(), at(k(5), 21)), ['rest', 'rest', 'rest', 'rest', 'rest', 'pending'], 'Sunday start, first Friday');
+  assert.deepEqual(states({ ...kahf, checks: ok(5) }, src(), at(k(12), 21)).filter((x) => x !== 'rest'), ['done', 'pending']);
 }
 
 // ── stamps keep a closed day verified after its source is gone ───────────────

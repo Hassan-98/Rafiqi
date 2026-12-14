@@ -7,6 +7,7 @@ import { useProgressStore } from '@/store/progressStore';
 import { useMushafiStore } from '@/store/mushafiStore';
 import { useQuranStore } from '@/store/quranStore';
 import { useProgramsStore } from '@/store/programsStore';
+import { useSilatStore } from '@/store/silatStore';
 import { evaluateRun, stampsFor, type ProgramSources } from '@/store/programsModel';
 import { duhaRakaatOf } from '@/store/prayerLogStore';
 import { prayerTimeService } from '@/services/PrayerTimeService';
@@ -31,6 +32,7 @@ export function readProgramSources(): ProgramSources {
     dailyProgress: useProgressStore.getState().dailyProgress,
     mushafi: { days: useMushafiStore.getState().days },
     readingDays: useQuranStore.getState().readingDays,
+    silat: { people: useSilatStore.getState().people, entries: useSilatStore.getState().entries },
   };
 }
 
@@ -44,9 +46,14 @@ export function useProgramSources(): ProgramSources {
   const dailyProgress = useProgressStore((s) => s.dailyProgress);
   const mushafiDays = useMushafiStore((s) => s.days);
   const readingDays = useQuranStore((s) => s.readingDays);
+  const silatPeople = useSilatStore((s) => s.people);
+  const silatEntries = useSilatStore((s) => s.entries);
   return useMemo(
-    () => ({ gender, prayerLog, excused, duha, qiyam, events, dailyProgress, mushafi: { days: mushafiDays }, readingDays }),
-    [gender, prayerLog, excused, duha, qiyam, events, dailyProgress, mushafiDays, readingDays],
+    () => ({
+      gender, prayerLog, excused, duha, qiyam, events, dailyProgress, mushafi: { days: mushafiDays }, readingDays,
+      silat: { people: silatPeople, entries: silatEntries },
+    }),
+    [gender, prayerLog, excused, duha, qiyam, events, dailyProgress, mushafiDays, readingDays, silatPeople, silatEntries],
   );
 }
 

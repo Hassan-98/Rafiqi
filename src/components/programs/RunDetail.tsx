@@ -1,7 +1,7 @@
 import { useState } from 'react';
 import { useNavigate } from 'react-router';
 import {
-  BadgeCheck, BellRing, Flame, Lightbulb, Pause, Play, RotateCcw, Share2, ShieldAlert, Square, Trash2, TrendingUp, Trophy,
+  BadgeCheck, BellRing, Flame, Lightbulb, Pause, Play, RotateCcw, Share2, ShieldAlert, Sprout, Square, Trash2, TrendingUp, Trophy,
 } from 'lucide-react';
 import { Card } from '@/components/ui/Card';
 import { Button } from '@/components/ui/Button';
@@ -18,7 +18,7 @@ import { useTasbihStore } from '@/store/tasbihStore';
 import { toast } from '@/store/toastStore';
 import { rescheduleAllPrograms } from '@/services/programsReminders';
 import {
-  WEEKDAY_NAME, dayNumber, milestonesOf, openPause, stepTextOn, tipOf, type DayEval, type ProgramRun, type RunEval,
+  WEEKDAY_NAME, dayNumber, milestonesOf, nextMilestoneText, openPause, stepTextOn, tipOf, type DayEval, type ProgramRun, type RunEval,
 } from '@/store/programsModel';
 import { daysAr, templateById, type Grace } from '@/data/programsCatalog';
 import { dayKey, parseKey, shiftKey } from '@/store/studyModel';
@@ -29,6 +29,15 @@ import { InfoRow, PathDots, RecentStrip, SourceQuote, StatePill, StepStairs, STA
 import { GRACE_TEXT, PhaseList } from './TemplatePreview';
 import { ReminderEditor } from './ReminderEditor';
 import { shareRun } from './CompletionModal';
+
+/** A word for where the run stands: the start, the steady middle, past half, the last stretch. */
+function encouragement(ev: RunEval): string {
+  const r = ev.step / ev.total;
+  if (ev.step === 0) return 'البداية أصعب ما في الطريق، وها أنت بدأت. خطوةٌ اليوم تكفي.';
+  if (r < 0.5) return '«أحبّ الأعمال إلى الله أدومها وإن قلّ» (متفق عليه): الدوام هو المقصود لا الكثرة.';
+  if (r < 0.8) return 'تجاوزت نصف الطريق، فما بقي أقلّ مما مضى. استعن بالله ولا تعجز.';
+  return 'اقتربت من الختام، و«إنما الأعمال بالخواتيم» (البخاري).';
+}
 
 const dateAr = (key: string) => {
   const d = parseKey(key);
@@ -138,6 +147,11 @@ export function RunDetail({ run, ev, onLevelUp }: { run: ProgramRun; ev: RunEval
             <p className="text-xs text-on-accent/75">{kicker}</p>
             <h2 className="mt-1 text-xl font-display font-bold leading-snug text-balance">{def.title}</h2>
             {live && ev.started && !ev.paused ? <p className="mt-1 text-[13px] text-on-accent/85 text-pretty">{todayLine(run, ev, male)}</p> : null}
+            {live && ev.started && nextMilestoneText(ev) ? (
+              <p className="mt-1.5 inline-flex items-center gap-1.5 rounded-full bg-on-accent/12 px-2.5 py-0.5 text-[11.5px] font-semibold">
+                <Star8 size={11} filled className="text-gold-light" /> {nextMilestoneText(ev)}
+              </p>
+            ) : null}
             {finished ? <p className="mt-1 text-[13px] text-on-accent/85">في {dateAr(ev.finishedOn!)}</p> : null}
           </div>
         </div>
@@ -164,6 +178,9 @@ export function RunDetail({ run, ev, onLevelUp }: { run: ProgramRun; ev: RunEval
             </Button>
           </div>
         ) : null}
+        {live && ev.started && !ev.paused ? (
+          <p className="relative mt-4 pt-3 border-t border-on-accent/15 text-[12.5px] leading-relaxed text-on-accent/85 text-pretty">{encouragement(ev)}</p>
+        ) : null}
         {stopped ? (
           <div className="relative mt-4">
             <Button variant="gold" size="sm" leftIcon={<RotateCcw size={15} />} onClick={() => (tpl ? navigate(`/programs?tpl=${tpl.id}`) : onLevelUp())}>
@@ -179,6 +196,13 @@ export function RunDetail({ run, ev, onLevelUp }: { run: ProgramRun; ev: RunEval
           <RotateCcw size={18} className="mt-0.5 text-gold-dark dark:text-gold-light shrink-0" aria-hidden />
           <p className="text-[13px] leading-relaxed text-text-secondary dark:text-text-on-dark/80 text-pretty">
             فاتك يومٌ فبدأ العدّ من جديد. لا بأس: «خير الخطّائين التوّابون»، وكل يومٍ مضى مكتوبٌ لك. خطوتك الأولى بانتظارك.
+          </p>
+        </Card>
+      ) : live && run.grace === 'forgiving' && ev.missStreak === 1 && t?.state === 'pending' ? (
+        <Card variant="inset" className="p-4 flex items-start gap-3">
+          <Sprout size={18} className="mt-0.5 text-teal dark:text-teal-light shrink-0" aria-hidden />
+          <p className="text-[13px] leading-relaxed text-text-secondary dark:text-text-on-dark/80 text-pretty">
+            فاتك يوم، ولم يضِع شيء: خطوتك محفوظة كما هي. أتمّها اليوم وتكمل من حيث وقفت.
           </p>
         </Card>
       ) : live && run.grace === 'forgiving' && ev.missStreak >= 2 ? (

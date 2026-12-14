@@ -6,8 +6,8 @@ import { Sparkle } from '@/components/ui/Sparkle';
 import { useSettingsStore } from '@/store/settingsStore';
 import { toast } from '@/store/toastStore';
 import { lengthText, shareText, type RunEval } from '@/store/programsModel';
-import { COMPLETION_DUAS, daysAr } from '@/data/programsCatalog';
-import { ProgramGlyph, SourceQuote } from './programsUi';
+import { COMPLETION_DUAS, daysAr, templateById } from '@/data/programsCatalog';
+import { IconChip, ProgramGlyph, SourceQuote } from './programsUi';
 
 /** navigator.share, else the clipboard. */
 export async function shareRun(ev: RunEval): Promise<void> {
@@ -44,6 +44,7 @@ export function CompletionModal({
   if (!ev) return null;
   const spent = ev.days.filter((d) => d.state === 'done' || d.state === 'missed').length;
   const missed = ev.days.filter((d) => d.state === 'missed').length;
+  const next = templateById(ev.def.next);
 
   return (
     <Modal open={open} onClose={onClose} size="sm">
@@ -78,9 +79,25 @@ export function CompletionModal({
           ))}
         </div>
 
+        {missed ? (
+          <p className="text-[12px] text-text-muted text-pretty">
+            فاتتك أيامٌ ثم عُدت، والعودة نفسها عبادة. «خير الخطّائين التوّابون».
+          </p>
+        ) : null}
+
         <div className="w-full flex flex-col gap-2 mt-2">
+          {next ? (
+            <div className="flex items-center gap-3 rounded-[var(--radius-inner)] bg-teal/[0.07] dark:bg-teal/10 ring-1 ring-teal/20 px-3 py-3 text-start">
+              <IconChip def={next} size={40} />
+              <span className="flex-1 min-w-0">
+                <span className="block text-[11px] text-text-muted">الخطوة التالية في طريقك</span>
+                <span className="block text-[13.5px] font-bold text-text-primary dark:text-text-on-dark text-balance">{next.title}</span>
+                <span className="block text-[11.5px] text-text-muted text-pretty">{next.short}</span>
+              </span>
+            </div>
+          ) : null}
           <Button variant="primary" fullWidth leftIcon={<TrendingUp size={16} />} onClick={onNext}>
-            ابدأ المستوى التالي
+            {next ? 'ابدأه بعد هذا' : 'ابدأ المستوى التالي'}
           </Button>
           <div className="grid grid-cols-2 gap-2">
             <Button variant="secondary" leftIcon={<Share2 size={15} />} onClick={() => void shareRun(ev)}>

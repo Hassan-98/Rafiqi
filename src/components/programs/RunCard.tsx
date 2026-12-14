@@ -1,8 +1,9 @@
 import { useNavigate } from 'react-router';
 import { ChevronLeft, Lightbulb } from 'lucide-react';
 import { Card } from '@/components/ui/Card';
+import { Star8 } from '@/components/ui/Ornament';
 import { useSettingsStore } from '@/store/settingsStore';
-import { WEEKDAY_NAME, dayNumber, stepTextOn, tipOf, weekdayOf, type ProgramRun, type RunEval } from '@/store/programsModel';
+import { WEEKDAY_NAME, dayNumber, nextMilestoneText, stepTextOn, tipOf, weekdayOf, type ProgramRun, type RunEval } from '@/store/programsModel';
 import { parseKey } from '@/store/studyModel';
 import { toArabicDigits as ar } from '@/utils/arabicFormat';
 import { CheckIn } from './CheckIn';
@@ -51,7 +52,15 @@ export function RunCard({ run, ev }: { run: ProgramRun; ev: RunEval }) {
         <ChevronLeft size={18} className="text-text-muted shrink-0" aria-hidden />
       </button>
 
-      <ProgressBar ev={ev} />
+      <div className="flex flex-col gap-1.5">
+        <ProgressBar ev={ev} />
+        {ev.started && nextMilestoneText(ev) ? (
+          <p className="flex items-center gap-1.5 text-[11.5px] text-text-muted">
+            <Star8 size={11} filled={false} className="text-gold shrink-0" />
+            {nextMilestoneText(ev)}
+          </p>
+        ) : null}
+      </div>
 
       <div className="flex items-start justify-between gap-2">
         <p className="text-[14px] font-semibold text-text-primary dark:text-text-on-dark text-pretty">{todayLine(run, ev, male)}</p>

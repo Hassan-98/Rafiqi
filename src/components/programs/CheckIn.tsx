@@ -1,6 +1,6 @@
 import { useEffect, useRef, useState } from 'react';
 import { useNavigate } from 'react-router';
-import { BookOpen, Check, ExternalLink, Minus, Plus } from 'lucide-react';
+import { BookOpen, Check, ExternalLink, HeartHandshake, Minus, Plus } from 'lucide-react';
 import { Button } from '@/components/ui/Button';
 import { NumberInput } from '@/components/ui/NumberInput';
 import { CompletionBlessing } from '@/components/ui/CompletionBlessing';
@@ -18,6 +18,7 @@ import {
 import { PRAYERS_ORDER } from '@/store/prayerLogStore';
 import { toArabicDigits as ar } from '@/utils/arabicFormat';
 import type { PrayerName } from '@/types';
+import { UNIT_WORD } from './programsUi';
 
 const PRAYER_AR: Record<PrayerName, string> = { fajr: 'الفجر', dhuhr: 'الظهر', asr: 'العصر', maghrib: 'المغرب', isha: 'العشاء' };
 
@@ -100,7 +101,7 @@ export function CheckIn({ run, ev, day, compact = false }: { run: ProgramRun; ev
             aria-pressed={done}
             onClick={() => st().setCheck(run.id, key, { ok: !check.ok, slip: undefined })}
           >
-            {quit ? 'سلمتُ اليوم' : done ? 'تمّ' : 'تمّ اليوم'}
+            {quit ? 'سلمتُ اليوم' : (def.checkLabel ?? (done ? 'تمّ' : 'تمّ اليوم'))}
           </Button>
           {quit && !done && !compact && key === ev.openKey ? (
             <Button
@@ -130,7 +131,7 @@ export function CheckIn({ run, ev, day, compact = false }: { run: ProgramRun; ev
       return (
         <div className="flex flex-col gap-2.5">
           <div className="flex items-center justify-between gap-2">
-            {progress(def.unit === 'pages' ? 'صفحة' : def.unit === 'rakaat' ? 'ركعة' : 'مرة')}
+            {progress(UNIT_WORD[def.unit] ?? 'مرة')}
             {ist && counter ? (
               <span className="text-[11.5px] text-text-muted truncate">
                 منها {ar(auto)} من «{counter.name}»
@@ -323,6 +324,32 @@ export function CheckIn({ run, ev, day, compact = false }: { run: ProgramRun; ev
             ) : null}
           </div>
           {!compact && pages > 0 ? <p className="text-[11.5px] text-text-muted">قرأت اليوم {ar(pages)} صفحة في مصحفي.</p> : null}
+          {blessingEl}
+        </div>
+      );
+    }
+
+    case 'silat': {
+      return (
+        <div className="flex flex-wrap items-center gap-2">
+          {done && !check.ok ? (
+            <p className="text-[13px] text-teal dark:text-teal-light font-semibold">سجّلتَ صلةً اليوم · تقبّل الله</p>
+          ) : (
+            <>
+              <Button variant="secondary" size="sm" leftIcon={<HeartHandshake size={15} />} onClick={() => navigate('/silat')}>
+                سجّل صلة
+              </Button>
+              <Button
+                variant={check.ok ? 'soft' : 'primary'}
+                size="sm"
+                aria-pressed={!!check.ok}
+                leftIcon={<Check size={15} />}
+                onClick={() => st().setCheck(run.id, key, { ok: !check.ok })}
+              >
+                {def.silatScope === 'parents' ? 'بررتُهما اليوم' : 'وصلتُ رحماً اليوم'}
+              </Button>
+            </>
+          )}
           {blessingEl}
         </div>
       );

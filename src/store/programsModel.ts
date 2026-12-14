@@ -18,10 +18,12 @@ import {
   COMPLETION_DUAS,
   WEEKDAY_NAME,
   daysAr,
+  minutesAr,
   pagesAr,
   prayersAr,
   rakaatAr,
   rep,
+  stepsAr,
   templateById,
   timesAr,
   type Curve,
@@ -32,6 +34,7 @@ import {
   type StepCtx,
   type VerifyKind,
 } from '@/data/programsCatalog';
+import { categoryOfRelation, isContact, type ContactType } from '@/data/silatContent';
 import { toArabicDigits as ar } from '@/utils/arabicFormat';
 import type { PrayerName } from '@/types';
 import type { AttentionIcon, AttentionItem, DayTimes } from '@/services/dayAttention';
@@ -103,6 +106,11 @@ export interface ProgramSources {
   dailyProgress: Record<string, { modules?: { moduleId: string; completed: boolean }[] } | undefined>;
   mushafi?: { days: Record<string, number[]> };
   readingDays?: Record<string, number>;
+  /** «صلة الرحم» (the badge snapshot's `silat`). */
+  silat?: {
+    people: readonly { id: string; relation: string; deletedAt?: number }[];
+    entries: readonly { personId: string; type: ContactType; day: string }[];
+  };
 }
 
 // ── limits & points ──────────────────────────────────────────────────────────
@@ -194,7 +202,7 @@ export function programDef(run: Pick<ProgramRun, 'templateId' | 'custom' | 'days
 }
 
 /** Kinds whose day can be verified from another store (and so get «تحقّق تلقائياً»). */
-export const AUTO_KINDS: ReadonlySet<VerifyKind> = new Set(['mosque', 'onTime', 'rawatib', 'qiyam', 'duha', 'adhkar', 'quran', 'fasting', 'istighfar']);
+export const AUTO_KINDS: ReadonlySet<VerifyKind> = new Set(['mosque', 'onTime', 'rawatib', 'qiyam', 'duha', 'adhkar', 'quran', 'fasting', 'istighfar', 'silat']);
 
 /** قيام: a night belongs to its evening — before noon the open day is still yesterday. */
 export function openDayKey(verify: VerifyKind, now: Date): string {
@@ -279,6 +287,8 @@ interface SourceIndex {
   dhikr: Map<string, Set<string>>;
   /** `${day}|${counterId}` → tasbih reps. */
   tasbih: Map<string, number>;
+  /** day → its «صلة الرحم» entries. */
+  silat: Map<string, { personId: string; type: ContactType }[]>;
 }
 
 const indexCache = new WeakMap<ProgramSources, SourceIndex>();
@@ -298,12 +308,20 @@ function indexSources(src: ProgramSources): SourceIndex {
       tasbih.set(k, (tasbih.get(k) ?? 0) + e.amount);
     }
   }
-  const ix: SourceIndex = { src, male: src.gender === 'male', dhikr, tasbih };
+  const silat = new Map<string, { personId: string; type: ContactType }[]>();
+  for (const e of src.silat?.entries ?? []) {
+    const list = silat.get(e.day);
+    if (list) list.push(e);
+    else silat.set(e.day, [e]);
+  }
+  const ix: SourceIndex = { src, male: src.gender === 'male', dhikr, tasbih, silat };
   indexCache.set(src, ix);
   return ix;
 }
 
 const countFlag = (day: PrayerDayLog | undefined, flag: 'mosque' | 'onTime') => PRAYERS_ORDER.filter((p) => day?.[p]?.[flag]).length;
+const PARENTS = new Set(['mother', 'father']);
+const KIN = new Set(['parents', 'kin']);
 
 export const fastedOn = (src: ProgramSources, key: string) =>
   !!src.dailyProgress[key]?.modules?.some((m) => m.moduleId === 'fasting' && m.completed);
@@ -375,6 +393,19 @@ export function measureDay(def: ProgramTemplate, run: ProgramRun, src: ProgramSo
     case 'fasting':
       auto = fastedOn(src, key) ? 1 : 0;
       break;
+    case 'silat': {
+      const day = ix.silat.get(key);
+      if (!day) break;
+      const parents = def.silatScope === 'parents';
+      const who = new Set(
+        (src.silat?.people ?? [])
+          .filter((p) => !p.deletedAt && (parents ? PARENTS.has(p.relation) : KIN.has(categoryOfRelation(p.relation))))
+          .map((p) => p.id),
+      );
+      // Parents: any deed for them (du'a and sadaqah reach one who has died); kin: contact with them.
+      auto = day.some((e) => who.has(e.personId) && (parents || isContact(e.type))) ? 1 : 0;
+      break;
+    }
     case 'istighfar': {
       const a = Math.max(run.linkRef ? (ix.tasbih.get(`${key}|${run.linkRef}`) ?? 0) : 0, seen);
       return { autoAmount: a, amount: Math.max(a + (c.amount ?? 0), manualOk), auto: a >= target };
@@ -525,6 +556,21 @@ export function evaluateRun(run: ProgramRun, src: ProgramSources, now: Date = ne
   };
 }
 
+/** The milestone ahead and how many steps remain to it (null: finished). */
+export function nextMilestone(ev: RunEval): { label: string; left: number; final: boolean } | null {
+  if (ev.finishedOn) return null;
+  const m = milestonesOf(ev.def).find((x) => x.step > ev.step);
+  return m ? { label: m.label, left: m.step - ev.step, final: m.kind === 'final' } : null;
+}
+
+/** «٣ خطوات إلى «نصف الطريق»» — the milestone ahead in words. */
+export function nextMilestoneText(ev: RunEval): string | null {
+  const n = nextMilestone(ev);
+  if (!n) return null;
+  if (n.final) return n.left === 1 ? 'خطوةٌ واحدة إلى الختام' : `${stepsAr(n.left)} إلى الختام`;
+  return `${n.left === 1 ? 'خطوةٌ واحدة' : stepsAr(n.left)} إلى «${n.label}»`;
+}
+
 /** The day number to show — «اليوم ١٢ من ٤٠» (today's step, done or not). */
 export const dayNumber = (ev: RunEval) => (ev.finishedOn ? ev.total : Math.min(ev.total, (ev.today?.state === 'done' ? ev.today.step : ev.step) + 1));
 
@@ -586,6 +632,7 @@ const ICON_OF: Partial<Record<VerifyKind, AttentionIcon>> = {
   takbeer: 'mosque',
   onTime: 'prayer',
   rawatib: 'prayer',
+  silat: 'people',
 };
 
 const endOfDay = (key: string) => new Date(parseKey(shiftKey(key, 1)).getTime() - 1);
@@ -793,7 +840,7 @@ export function planProgramReminders(
 
 // ── summaries ────────────────────────────────────────────────────────────────
 
-const UNIT_NOUN: Partial<Record<ProgramUnit, (n: number) => string>> = { rakaat: rakaatAr, pages: pagesAr, count: timesAr, prayers: prayersAr };
+const UNIT_NOUN: Partial<Record<ProgramUnit, (n: number) => string>> = { rakaat: rakaatAr, pages: pagesAr, count: timesAr, prayers: prayersAr, minutes: minutesAr };
 
 /** «من ٢ إلى ١١ ركعة» — a schedule in one line. */
 export function rangeText(def: ProgramTemplate): string {
