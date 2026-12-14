@@ -4,7 +4,7 @@ import { BottomSheet } from '@/components/ui/BottomSheet';
 import { OrnamentRule } from '@/components/ui/Ornament';
 import { useRescueOffers } from '@/services/streakRescue';
 import { gendered } from '@/services/mindful';
-import { FIRST_STEPS, easeFor, journeyOf } from '@/services/streakJourney';
+import { FIRST_STEPS, easeFor, journeyOf, streakUnit } from '@/services/streakJourney';
 import { dateKeyOf } from '@/services/statsService';
 import { useSettingsStore } from '@/store/settingsStore';
 import { toArabicDigits as ar } from '@/utils/arabicFormat';
@@ -40,7 +40,7 @@ export function ChainsSheet({ chains, open, onClose }: { chains: Chain[]; open: 
             {overall.current ? (
               <>
                 <span className="font-counter text-[34px] font-bold text-gold-dark dark:text-gold-light tabular-nums">{ar(overall.current)}</span>
-                <span className="mt-1 text-[10.5px] text-text-muted">يوماً متصلاً</span>
+                <span className="mt-1 text-[10.5px] text-text-muted">{streakUnit(overall.current)}</span>
               </>
             ) : (
               <>

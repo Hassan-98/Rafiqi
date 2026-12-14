@@ -10,7 +10,7 @@ import { Sparkle } from '@/components/ui/Sparkle';
 import { useCloseOnBack } from '@/lib/overlayBack';
 import { useBadgeCelebrationStore } from '@/services/BadgeEngine';
 import { gendered } from '@/services/mindful';
-import { FULL_FROM, journeyOf, milestoneAt, type Milestone } from '@/services/streakJourney';
+import { FULL_FROM, journeyOf, milestoneAt, streakUnit, type Milestone } from '@/services/streakJourney';
 import { dateKeyOf } from '@/services/statsService';
 import { useStreakRescueStore } from '@/store/streakRescueStore';
 import { useSettingsStore } from '@/store/settingsStore';
@@ -158,7 +158,7 @@ export function MilestoneMoment() {
               <span aria-hidden className="absolute inset-0 m-auto w-40 h-40 rounded-full bg-gold/20 blur-2xl badge-glow" />
               <ChainRing current={chain.current} size={168} onDark>
                 <span className="font-counter text-[44px] font-bold text-gold-light tabular-nums">{ar(chain.current)}</span>
-                <span className="mt-1.5 text-[12px] text-text-on-dark/75">{chain.night ? 'ليلةً متصلة' : 'يوماً متصلاً'}</span>
+                <span className="mt-1.5 text-[12px] text-text-on-dark/75">{streakUnit(chain.current, chain.night)}</span>
               </ChainRing>
               <Sparkle show={step >= 1 && !reduced} count={14} size={5} color="var(--color-gold-light)" />
             </div>

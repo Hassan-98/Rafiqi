@@ -66,3 +66,10 @@ assert.equal(easeFor(day(14)), easeFor(day(14)), 'stable through the day');
 assert.ok(new Set(run(1, 30).map((k) => easeFor(k).line)).size > 3, 'rotates');
 
 console.log('streakJourney: ok');
+
+// the unit under the number agrees with it
+{
+  const { streakUnit } = await import('@/services/streakJourney');
+  assert.deepEqual([1, 2, 3, 10, 11, 100, 103].map((n) => streakUnit(n)), ['يوم متصل', 'يومان متصلان', 'أيام متصلة', 'أيام متصلة', 'يوماً متصلاً', 'يوماً متصلاً', 'أيام متصلة']);
+  assert.equal(streakUnit(7, true), 'ليالٍ متصلة');
+}

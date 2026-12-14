@@ -143,3 +143,10 @@ export const FIRST_STEPS: { label: string; hint: string; to: string }[] = [
   { label: 'صلواتك الخمس في وقتها', hint: '{سجّلها كما تصلّيها|سجّليها كما تصلّينها}', to: '/module/prayers' },
   { label: 'ركعتان من الليل', hint: 'ولو قبل النوم', to: '/targets?tab=qiyam' },
 ];
+
+/** The unit under a big streak number, agreeing with it: ١ يوم متصل، ٢ يومان متصلان، ٣–١٠ أيام متصلة، ١١+ يوماً متصلاً. */
+export function streakUnit(n: number, night = false): string {
+  const m = n % 100;
+  if (night) return n === 1 ? 'ليلة متصلة' : n === 2 ? 'ليلتان متصلتان' : m >= 3 && m <= 10 ? 'ليالٍ متصلة' : 'ليلةً متصلة';
+  return n === 1 ? 'يوم متصل' : n === 2 ? 'يومان متصلان' : m >= 3 && m <= 10 ? 'أيام متصلة' : 'يوماً متصلاً';
+}
