@@ -1,5 +1,5 @@
 import { useEffect, useMemo, useState } from 'react';
-import { useNavigate, useParams } from 'react-router';
+import { useNavigate, useParams, useSearchParams } from 'react-router';
 import { Bell, BellOff, Check, ChevronDown, ChevronUp, CircleCheck, Clock, ExternalLink, MoreHorizontal, Pencil, Plus, Radio, Trash2, Undo2, X } from 'lucide-react';
 import { motion } from '@/lib/motion';
 import { TopAppBar } from '@/components/layout/TopAppBar';
@@ -340,7 +340,17 @@ function Detail({ c }: { c: StudyCircle }) {
   // A single recorded lesson has no lesson table — its progress lives in the hero.
   const hasSeries = (c.format === 'series' && !isSingleLesson(c)) || (c.episodes?.length ?? 0) > 1;
   const [progress, setProgress] = useState<{ n?: number; full?: boolean } | null>(null);
-  const [tab, setTab] = useState<DetailTab>(hasSeries ? 'lessons' : 'notes');
+  // Deep links from «رفيقك اليومي»: ?tab=notes (a note to recall), ?log=<id> (write that lesson's «ثمرة»).
+  const [params] = useSearchParams();
+  const asked = params.get('tab');
+  const [tab, setTab] = useState<DetailTab>(asked === 'notes' || asked === 'schedule' || asked === 'tasks' ? asked : hasSeries ? 'lessons' : 'notes');
+  const askedLog = params.get('log');
+  useEffect(() => {
+    const entry = askedLog ? c.log.find((l) => l.id === askedLog) : undefined;
+    if (entry) setLogOpen({ entry });
+    // Only on arrival: the sheet closes like any other.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [askedLog]);
 
   const tabs: { value: DetailTab; label: string }[] = [
     ...(hasSeries ? [{ value: 'lessons' as const, label: 'الدروس' }] : []),

@@ -374,7 +374,7 @@ function LinkRow({ Icon, title, hint, to }: { Icon: LucideIcon; title: string; h
   );
 }
 
-type SmartToggle = 'streak' | 'weekly' | 'celebrate' | 'prayerCheck' | 'adhkarNudges' | 'wirdNudges' | 'challenges' | 'lateCalls' | 'suggestions' | 'brief' | 'wrapup' | 'race';
+type SmartToggle = 'streak' | 'weekly' | 'celebrate' | 'prayerCheck' | 'adhkarNudges' | 'wirdNudges' | 'challenges' | 'lateCalls' | 'suggestions' | 'brief' | 'wrapup' | 'race' | 'study';
 
 /** «رفيقك اليومي» is on and has prayer times to work with — the fixed reminder of this row steps aside. */
 function useCompanionCovers(k: 'adhkarNudges' | 'wirdNudges'): boolean {
@@ -871,6 +871,12 @@ export function NotificationCenter() {
             title="ختام اليوم"
             body="قبل موعد نومك المعتاد: ما بقي ممكناً من يومك (الوتر والأذكار ووردك) والسلسلة التي على المحكّ"
             Icon={BedDouble}
+          />
+          <SmartRow
+            k="study"
+            title="حلقات العلم"
+            body="«هل حضرت؟» بعد الدرس، وسلسلة تنتظرك منذ أيام في الوقت الذي تتعلّم فيه عادةً، ودرسان تُتمّ بهما سلسلة، وثمرة درس اليوم، وفائدة من أسبوع مضى لتتذكّرها"
+            Icon={GraduationCap}
           />
           <MutedSuggestions />
           <CompanionEase />

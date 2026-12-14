@@ -75,7 +75,8 @@ export type AttentionIcon =
   | 'house'
   | 'season'
   | 'people'
-  | 'task';
+  | 'task'
+  | 'study';
 
 export type AttentionAction =
   | { kind: 'prayers'; dateKey: string; prayers: PrayerName[] }

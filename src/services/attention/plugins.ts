@@ -6,6 +6,7 @@
  * with getState() inside `collect` / `nudges`.
  */
 import { houseAttention } from '@/services/attention/house';
+import '@/services/attention/circles';
 import { useHouseStore } from '@/store/houseStore';
 import { registerAttentionSource, registerCompanionSource, type SourceContext } from '@/services/attention/registry';
 import type { AttentionItem } from '@/services/dayAttention';

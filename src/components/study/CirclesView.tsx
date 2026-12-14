@@ -14,15 +14,16 @@ import { ConfirmDialog } from '@/components/ui/ConfirmDialog';
 import { TextInput } from '@/components/ui/TextInput';
 import { useStudyStore } from '@/store/studyStore';
 import {
-  PLATFORM_LABEL, SUBJECT_LABEL, WEEKDAY_AR, clockAr, dayKey, durationAr, inAr, lessonList, lessonProgress, lessonsDone, lessonsOnDay, nextSession,
-  nextSlotStart, platformPhrase, studyStreak,
-  type CircleStatus, type Platform, type StudyCircle,
+  PLATFORM_LABEL, SUBJECT_LABEL, WEEKDAY_AR, clockAr, dayKey, doneNumbers, durationAr, inAr, lessonList, lessonProgress, lessonsDone, lessonsOnDay, nextLessonN,
+  nextSlotStart, platformPhrase, studyStreak, upNext,
+  type CircleStatus, type Platform, type StudyCircle, type UpNext,
 } from '@/store/studyModel';
 import { rescheduleAllStudy } from '@/services/studyReminders';
 import { toArabicDigits } from '@/utils/arabicFormat';
 import { toast } from '@/store/toastStore';
 import { PlatformChip, PlatformGlyph, SUBJECT_ICON, openLink, useNow } from './studyUi';
 import { CircleFormSheet } from './CircleFormSheet';
+import { CirclesRhythm } from './CirclesRhythm';
 
 const ar = toArabicDigits;
 const DAY = 86_400_000;
@@ -44,43 +45,8 @@ export const lessonsAr = (n: number) => (n === 1 ? 'درس واحد' : n === 2 ?
 /** Minutes as the hours they add up to, past the first hour. */
 export const hoursAr = (min: number) => (min >= 60 ? durationAr(Math.round(min / 60) * 60) : durationAr(min));
 
-/** Lesson numbers already attended/watched — the series map and «التالي». */
-export function doneNumbers(c: StudyCircle): Set<number> {
-  return new Set(c.log.filter((l) => l.status !== 'missed' && !l.partial && l.n).map((l) => l.n as number));
-}
-
-/** A series' next lesson: the first number not yet done (unnumbered old entries count from the start). */
-export function nextLessonN(c: StudyCircle): number {
-  const done = doneNumbers(c);
-  // A log whose lesson was removed from the list (detached) is no early lesson.
-  let n = c.log.filter((l) => l.status !== 'missed' && !l.n && !l.detached && !l.partial).length + 1;
-  while (done.has(n)) n++;
-  return n;
-}
-
-export type UpNext =
-  | { kind: 'session'; at: number; live: boolean }
-  | { kind: 'lesson'; n: number; title?: string; durationMin?: number; url?: string }
-  | null;
-
-/**
- * What this circle asks of you next: a session (live now, or its next time) or,
- * for a recorded series / a channel, its next lesson — title, length and link
- * when the series was read from its link (episodes).
- */
-export function upNext(c: StudyCircle, now: number): UpNext {
-  if (c.status !== 'active') return null;
-  const s = nextSession(c, now);
-  const session = s ? ({ kind: 'session', at: s.at, live: s.live } as const) : null;
-  // A live circle meets; a channel has no order to follow — only its sessions, if any.
-  if (c.format !== 'series') return session;
-  // A recorded series with a session today: the session first.
-  if (session && (session.live || session.at - now < DAY / 2)) return session;
-  const n = nextLessonN(c);
-  if (c.totalLessons && n > c.totalLessons) return session;
-  const ep = c.episodes?.[n - 1];
-  return { kind: 'lesson', n, title: ep?.title, durationMin: ep?.durationMin ?? (lessonList(c).length <= 1 ? c.durationMin : undefined), url: ep?.url ?? c.link };
-}
+// Pure, in studyModel (the companion's circle nudges read them too); re-exported for the circle page.
+export { doneNumbers, nextLessonN, upNext, type UpNext } from '@/store/studyModel';
 
 /** The one-tap "I did it" for a circle — attendance for live, the next lesson for series/channel. */
 export function useQuickLog(c: StudyCircle) {
@@ -768,6 +734,8 @@ export function CirclesHome() {
   return (
     <div className="flex flex-col gap-6">
       <StudyHero circles={circles} now={now} onAdd={() => add()} />
+
+      <CirclesRhythm circles={circles} now={now} />
 
       <QuickAdd onLink={(t) => add(t)} onManual={() => add()} />
 

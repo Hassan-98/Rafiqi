@@ -10,6 +10,7 @@ import {
   Check,
   ChevronDown,
   ChevronLeft,
+  GraduationCap,
   HandCoins,
   House,
   Lightbulb,
@@ -67,6 +68,7 @@ const ICON: Record<AttentionIcon, LucideIcon> = {
   season: CalendarClock,
   people: Users,
   task: ListChecks,
+  study: GraduationCap,
 };
 
 /** missed = it has passed, closing = it's running out, suggest = an open door, prep = tomorrow. */

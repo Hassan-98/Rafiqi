@@ -95,6 +95,8 @@ export interface SmartNotificationPrefs {
   wrapup: boolean;
   /** «لحظات الترتيب» (services/raceMoments.ts): the self-race evening, a crown at stake, a new week. */
   race: boolean;
+  /** «حلقات العلم» (services/circlesNudge.ts): «هل حضرت؟», a series waiting or nearly done, the day's «ثمرة», a note to recall. */
+  study: boolean;
   quietEnabled: boolean;
   quietStart: string; // HH:mm
   quietEnd: string; // HH:mm
@@ -114,6 +116,7 @@ export const SMART_DEFAULTS: SmartNotificationPrefs = {
   brief: true,
   wrapup: true,
   race: true,
+  study: true,
   quietEnabled: true,
   quietStart: '23:00',
   quietEnd: '06:00',

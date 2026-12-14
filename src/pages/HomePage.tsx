@@ -19,6 +19,7 @@ import { CrownMark, useMyEmblem } from '@/components/crowns/CrownEmblem';
 import { CrownMoment } from '@/components/crowns/CrownMoment';
 import { StreakRescueCard } from '@/components/home/StreakRescueCard';
 import { ReflectionCard } from '@/components/home/ReflectionCard';
+import { CirclesHomeCard } from '@/components/home/CirclesHomeCard';
 import { RamadanWidget } from '@/components/ramadan/RamadanWidget';
 import { useRamadanState } from '@/hooks/useRamadanState';
 import { usePrayerTimes } from '@/hooks/usePrayerTimes';
@@ -142,6 +143,9 @@ export function HomePage() {
 
       {/* ── Badges: level, today's combined-day challenge, the closest badge (owner: above the Sunnah) ── */}
       <BadgesHomeCard />
+
+      {/* ── «حلقات العلم»: only when a lesson waits, a series is nearly done, or a session is later today ── */}
+      <CirclesHomeCard />
 
       {/* ── The Sunnah up front (owner request): hadith of the day + the library ── */}
       <section className="flex flex-col gap-2.5">

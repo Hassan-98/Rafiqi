@@ -359,6 +359,44 @@ export function nextSession(c: StudyCircle, now: number): NextSession | null {
 
 export const lessonsDone = (c: StudyCircle): number => c.log.filter((l) => l.status !== 'missed' && !l.partial).length;
 
+/** Lesson numbers already attended/watched — the series map and «التالي». */
+export function doneNumbers(c: StudyCircle): Set<number> {
+  return new Set(c.log.filter((l) => l.status !== 'missed' && !l.partial && l.n).map((l) => l.n as number));
+}
+
+/** A series' next lesson: the first number not yet done (unnumbered old entries count from the start). */
+export function nextLessonN(c: StudyCircle): number {
+  const done = doneNumbers(c);
+  // A log whose lesson was removed from the list (detached) is no early lesson.
+  let n = c.log.filter((l) => l.status !== 'missed' && !l.n && !l.detached && !l.partial).length + 1;
+  while (done.has(n)) n++;
+  return n;
+}
+
+export type UpNext =
+  | { kind: 'session'; at: number; live: boolean }
+  | { kind: 'lesson'; n: number; title?: string; durationMin?: number; url?: string }
+  | null;
+
+/**
+ * What this circle asks of you next: a session (live now, or its next time) or,
+ * for a recorded series / a channel, its next lesson — title, length and link
+ * when the series was read from its link (episodes).
+ */
+export function upNext(c: StudyCircle, now: number): UpNext {
+  if (c.status !== 'active') return null;
+  const s = nextSession(c, now);
+  const session = s ? ({ kind: 'session', at: s.at, live: s.live } as const) : null;
+  // A live circle meets; a channel has no order to follow — only its sessions, if any.
+  if (c.format !== 'series') return session;
+  // A recorded series with a session today: the session first.
+  if (session && (session.live || session.at - now < 43_200_000)) return session; // within half a day
+  const n = nextLessonN(c);
+  if (c.totalLessons && n > c.totalLessons) return session;
+  const ep = c.episodes?.[n - 1];
+  return { kind: 'lesson', n, title: ep?.title, durationMin: ep?.durationMin ?? (lessonList(c).length <= 1 ? c.durationMin : undefined), url: ep?.url ?? c.link };
+}
+
 // ── a series' lesson list («جدول المتابعة») ─────────────────────────────────
 
 export type Episode = NonNullable<StudyCircle['episodes']>[number];
