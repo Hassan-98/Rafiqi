@@ -70,7 +70,7 @@ export function SunnahChip({ label, done, qada, onClick }: { label: string; done
         aria-hidden
         className={[
           'w-[18px] h-[18px] rounded-full inline-flex items-center justify-center shrink-0',
-          done ? 'bg-[image:var(--gradient-gold)] text-on-accent' : 'border-[1.5px] border-dashed border-gold/60',
+          done ? 'bg-[image:var(--gradient-gold)] text-[#2a1d05]' : 'border-[1.5px] border-dashed border-gold/60',
         ].join(' ')}
       >
         {done ? <Check size={11} strokeWidth={3.5} /> : null}
@@ -98,7 +98,7 @@ export function DuhaRakaatPicker({ value, onPick }: { value: number; onPick: (n:
             className={[
               'min-w-9 h-8 px-2 rounded-full text-[12px] font-counter font-bold tabular-nums ring-1 transition-colors',
               on
-                ? 'bg-[image:var(--gradient-gold)] text-on-accent ring-transparent shadow-[var(--shadow-xs)]'
+                ? 'bg-[image:var(--gradient-gold)] text-[#2a1d05] ring-transparent shadow-[var(--shadow-xs)]'
                 : 'bg-gold/[0.06] text-gold-dark dark:text-gold-light ring-gold/25 hover:ring-gold/50',
             ].join(' ')}
           >

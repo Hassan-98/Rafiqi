@@ -6,6 +6,7 @@ import { Card } from '@/components/ui/Card';
 import { ArchMotif } from '@/components/ui/Ornament';
 import { HapticPressable } from '@/components/ui/HapticPressable';
 import { Mosque } from '@/components/icons/Mosque';
+import { SkyDome } from '@/components/home/SkyDome';
 import { prayerName, rakaat } from '@/components/modules/PrayerDaySheet';
 import { remainingMinutes } from '@/components/adhkar/adhkarSets';
 import { postPrayerItems, postPrayerSetId } from '@/components/adhkar/postPrayer';
@@ -414,39 +415,40 @@ export function PrayerHero({
   const iqamaAt =
     nextPrayer && iqama.enabled ? new Date(nextPrayer.time.getTime() + iqamaMinutes(iqama, nextPrayer.name) * 60_000) : null;
 
+  const head = (
+    <>
+      <p className="text-xs text-on-accent/75">الصلاة القادمة</p>
+      <p className="text-[30px] sm:text-[40px] font-display font-bold leading-tight">{nextName ?? 'صلوات اليوم'}</p>
+      {nextPrayer ? (
+        <>
+          <p className="text-[28px] sm:text-[36px] font-counter font-bold text-gold-light tabular-nums leading-none" dir="ltr">
+            {ar(nextPrayer.countdown)}
+          </p>
+          <p className="mt-1.5 text-xs text-on-accent/75 font-counter">
+            الأذان {clock(nextPrayer.time)}
+            {iqamaAt ? `، الإقامة ${clock(iqamaAt)}` : ''}
+          </p>
+        </>
+      ) : null}
+    </>
+  );
+
   return (
     <Card variant="hero" className="p-4 sm:p-5 flex flex-col gap-4">
       <ArchMotif className="absolute -top-6 -start-8 w-44 opacity-[0.14]" />
-      <div className="relative flex items-end justify-between gap-3">
-        <div className="min-w-0">
-          <p className="text-xs text-on-accent/75">الصلاة القادمة</p>
-          <p className="mt-0.5 text-[34px] font-display font-bold leading-tight">{nextName ?? 'صلوات اليوم'}</p>
-          {nextPrayer ? (
-            <p className="text-xs text-on-accent/75 mt-0.5 font-counter">
-              الأذان {clock(nextPrayer.time)}
-              {iqamaAt ? `، الإقامة ${clock(iqamaAt)}` : ''}
-            </p>
-          ) : null}
-        </div>
-        {nextPrayer ? (
-          <div className="text-end shrink-0">
-            <p className="text-[11px] text-on-accent/70">بعد</p>
-            <p className="text-[32px] font-counter font-bold text-gold-light tabular-nums leading-none" dir="ltr">
-              {ar(nextPrayer.countdown)}
-            </p>
-          </div>
-        ) : null}
-      </div>
-
       {times ? (
         <>
+          <SkyDome times={times}>{head}</SkyDome>
           <NowStep times={times} />
           <div className="relative pt-1 border-t border-on-accent/15">
             <PrayerPath times={times} next={nextPrayer?.name ?? null} onAccent />
           </div>
         </>
       ) : (
-        <p className="relative text-xs text-on-accent/80">حدّد موقعك من الإعدادات لتظهر مواقيت الصلاة.</p>
+        <>
+          <div className="relative">{head}</div>
+          <p className="relative text-xs text-on-accent/80">حدّد موقعك من الإعدادات لتظهر مواقيت الصلاة.</p>
+        </>
       )}
 
       <DaySums onOpen={page ? undefined : () => navigate('/module/prayers')} />

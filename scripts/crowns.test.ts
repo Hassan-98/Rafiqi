@@ -14,6 +14,9 @@ import {
   liveCrowns,
   lostSince,
   momentKey,
+  myThrone,
+  reignOf,
+  royalTitle,
   newlyWon,
   samePerson,
   streakText,
@@ -183,5 +186,21 @@ assert.deepEqual(
 );
 assert.equal(vaultOf({}).wins.length, 0);
 assert.deepEqual(wonOf([row(1, 150, 'سارة', 4217, 4), row(2, 100, 'خالد', 4528, 4)]), { who: sara, points: 150, total: 4, lead: 0.5 });
+
+// ── «العرش»: last finished period's #1, with the run behind it ──
+const r = reignOf(log, { day: '2026-12-03', week: '2026-11-28', month: '2026-12-01' });
+assert.equal(r.day?.key, '2026-12-02', 'yesterday reigns today');
+assert.equal(r.day?.reign, 2, '1 and 2 Dec in a row; the empty 30 Nov ends it');
+assert.equal(r.week?.key, '2026-11-21');
+assert.equal(r.week?.reign, 2);
+assert.equal(r.month?.reign, 1, 'سارة won October');
+assert.equal(myThrone(r), 'month', 'the highest throne');
+const r2 = reignOf(log, { day: '2026-12-01', week: '2026-12-05', month: '2026-11-01' });
+assert.equal(r2.day, undefined, 'a tie (30 Nov) leaves the throne empty');
+assert.equal(r2.week, undefined, 'last week not in the log yet');
+assert.equal(r2.month?.won.who, sara);
+assert.equal(myThrone(r2), null, 'sara reigns: no attire for me');
+assert.equal(royalTitle('month', true), 'سلطانة الشهر');
+assert.equal(royalTitle('day', false), 'فارس اليوم');
 
 console.log('crowns: all assertions passed');

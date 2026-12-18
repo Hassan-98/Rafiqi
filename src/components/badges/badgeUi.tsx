@@ -30,7 +30,7 @@ export const RARITY_PILL: Record<BadgeRarity, string> = {
   common: 'bg-teal/10 text-teal dark:text-teal-light',
   rare: 'bg-teal/15 text-teal-dark dark:text-teal-light',
   epic: 'bg-gold/15 text-gold-dark dark:text-gold-light',
-  legendary: 'bg-[image:var(--gradient-gold)] text-on-accent',
+  legendary: 'bg-[image:var(--gradient-gold)] text-[#2a1d05]',
   mythic: 'bg-[image:var(--gradient-night)] text-gold-light ring-1 ring-gold/40',
 };
 

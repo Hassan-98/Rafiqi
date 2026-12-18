@@ -620,8 +620,12 @@ export function silatPointsOn(entries: readonly SilatEntry[], people: readonly P
 
 // ── reminders (planned here, armed by services/silatReminders.ts) ────────────
 
-export const SILAT_LINK = '/#/silat';
-export const personLink = (id: string): string => `/#/silat?p=${id}`;
+/** In-app routes (Home's «يحتاج انتباهك» navigates to these). */
+export const SILAT_ROUTE = '/silat';
+export const personRoute = (id: string): string => `/silat?p=${id}`;
+/** The same as notification deep links. */
+export const SILAT_LINK = `/#${SILAT_ROUTE}`;
+export const personLink = (id: string): string => `/#${personRoute(id)}`;
 const OCCASION_TIME = '09:00';
 
 /** The most names one reminder or Home line carries. */
@@ -776,7 +780,7 @@ export function silatAttention(people: readonly Person[], entries: readonly Sila
       kicker: 'بِرّ الوالدين',
       title: parent.status.state === 'late' ? `لم تصل ${name} منذ ${daysAr(diffDays(today, parent.status.lastDay ?? dayKey(parent.person.createdAt)))}` : `صِل ${name} قبل أن ينقضي اليوم`,
       body: '«رَغِمَ أنفُ… مَن أدرك أبويه عند الكِبَر فلم يدخل الجنة» — رواه مسلم',
-      to: personLink(parent.person.id),
+      to: personRoute(parent.person.id),
     });
   }
 
@@ -797,7 +801,7 @@ export function silatAttention(people: readonly Person[], entries: readonly Sila
           ? `${displayName(others[0].person, gender)} ${isFemale(others[0].person, gender) ? 'تنتظر' : 'ينتظر'} صلتك`
           : `${toArabicDigits(others.length)} ينتظرون صلتك اليوم`,
       body: others.length === 1 ? 'اتصالٌ قصير أو رسالة دافئة تكفي' : namesLine(others.map((r) => displayName(r.person, gender))),
-      to: SILAT_LINK,
+      to: SILAT_ROUTE,
     });
   } else if (sick) {
     out.push({
@@ -810,7 +814,7 @@ export function silatAttention(people: readonly Person[], entries: readonly Sila
       kicker: 'عيادة المريض',
       title: `عُد ${displayName(sick, gender)}`,
       body: '«إنّ المسلمَ إذا عاد أخاه المسلمَ لم يزل في خُرْفةِ الجنة حتى يرجع» — رواه مسلم',
-      to: personLink(sick.id),
+      to: personRoute(sick.id),
     });
   } else if (occ) {
     out.push({
@@ -823,7 +827,7 @@ export function silatAttention(people: readonly Person[], entries: readonly Sila
       kicker: 'مناسبة اليوم',
       title: occ.kind === 'birthday' ? `يوم ميلاد ${displayName(occ.person, gender)}` : `${occ.label} — ${displayName(occ.person, gender)}`,
       body: 'فرصة طيبة للصلة والدعاء',
-      to: personLink(occ.person.id),
+      to: personRoute(occ.person.id),
     });
   }
   return out.slice(0, 2);

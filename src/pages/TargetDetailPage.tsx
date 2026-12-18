@@ -14,7 +14,7 @@ import { ProgressRing } from '@/components/ui/ProgressRing';
 import { HapticPressable } from '@/components/ui/HapticPressable';
 import { ArchMotif, SectionTitle, Star8 } from '@/components/ui/Ornament';
 import { OfferCard } from '@/components/home/StreakRescueCard';
-import { remainingTimeAr as shortTimeLeft } from '@/components/targets/AwradPanel';
+import { bumpWird, remainingTimeAr as shortTimeLeft } from '@/components/targets/AwradPanel';
 import { useRescueOffers } from '@/services/streakRescue';
 import { formatNumberAr } from '@/services/statsService';
 import {
@@ -45,7 +45,6 @@ export function TargetDetailPage() {
   const { id } = useParams<{ id: string }>();
   const navigate = useNavigate();
   const target = useTargetsStore((s) => s.targets.find((t) => t.id === id));
-  const addProgress = useTargetsStore((s) => s.addProgress);
   const setProgress = useTargetsStore((s) => s.setProgress);
   const setCarry = useTargetsStore((s) => s.setCarry);
   const complete = useTargetsStore((s) => s.complete);
@@ -62,21 +61,7 @@ export function TargetDetailPage() {
   // Defined before the early returns below (hooks must run unconditionally) and
   // read from the store rather than the render-time `target` so the volume-key
   // listener never counts against a stale snapshot.
-  const bump = useCallback(
-    (by: number) => {
-      const t = useTargetsStore.getState().targets.find((x) => x.id === id);
-      if (!t) return;
-      const willComplete = by > 0 && t.current < t.total && t.current + by >= t.total;
-      addProgress(t.id, by);
-      void hapticsService.impact(willComplete ? 'heavy' : 'light');
-      if (willComplete && !!t.recurrence && t.recurrence !== 'none') {
-        toast.success('أتممت وِرد الفترة، وأي زيادة تُحتسب نافلة');
-      } else if (willComplete) {
-        toast.success('بارك الله فيك، أتممت الوِرد');
-      }
-    },
-    [addProgress, id],
-  );
+  const bump = useCallback((by: number) => void (id && bumpWird(id, by)), [id]);
   const countOnce = useCallback(() => bump(1), [bump]);
   const volumeKeysLive = useVolumeKeyCounter(countOnce, !!target && !target.completedAt);
 

@@ -17,6 +17,7 @@ import { BadgesHomeCard } from '@/components/badges/BadgesHomeCard';
 import { HarvestHomeCard, LeaderboardHomeCard, StandingChip } from '@/components/leaderboard/LeaderboardCards';
 import { CrownMark, useMyEmblem } from '@/components/crowns/CrownEmblem';
 import { CrownMoment } from '@/components/crowns/CrownMoment';
+import { ReignMoment, RoyalPlaque, ThroneCard, royalFrame, useMyReign } from '@/components/crowns/Throne';
 import { StreakRescueCard } from '@/components/home/StreakRescueCard';
 import { StreakChip } from '@/components/streaks/StreakHost';
 import { ReflectionCard } from '@/components/home/ReflectionCard';
@@ -39,6 +40,7 @@ export function HomePage() {
   const setCountry = useSettingsStore((s) => s.setCountry);
   const ramadan = useRamadanState();
   const myCrown = useMyEmblem();
+  const reigning = !!useMyReign();
 
 
   useEffect(() => {
@@ -71,7 +73,7 @@ export function HomePage() {
       style={{ paddingTop: 'calc(var(--safe-top) + 1rem)' }}
     >
       {/* ── Header ───────────────────────────────────────────── */}
-      <header className="flex items-start justify-between gap-3">
+      <header className={['flex items-start justify-between gap-3', royalFrame(reigning)].join(' ')}>
         <div className="min-w-0 flex-1">
           <p className="text-sm text-text-muted">السلام عليكم ورحمة الله وبركاته</p>
           <h1 className="mt-0.5 flex items-center gap-2 min-w-0 text-[26px] font-display font-bold leading-tight text-text-primary dark:text-text-on-dark">
@@ -83,6 +85,12 @@ export function HomePage() {
               <MapPin size={12} className="text-teal dark:text-teal-light shrink-0" />
               <span className="truncate max-w-[60vw]">{place}</span>
             </p>
+          ) : null}
+          {/* «العرش»: the title of the throne I sit on, in its gold plaque. */}
+          {reigning ? (
+            <div className="mt-2 flex">
+              <RoyalPlaque />
+            </div>
           ) : null}
           {/* «الترتيب»: today's place, a crown / medal when it is a good one. */}
           <div className="mt-1.5 empty:hidden flex">
@@ -119,7 +127,9 @@ export function HomePage() {
 
       {/* ── «المتنافسون»: today's points, places and first three — up front (owner request) ── */}
       <LeaderboardHomeCard />
+      <ThroneCard />
       <CrownMoment />
+      <ReignMoment />
 
       {/* ── «برامج التدرّج»: today's step of each running program, under the board (owner 2026-11-20) ── */}
       <ProgramsTodayCard />

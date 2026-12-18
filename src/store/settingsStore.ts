@@ -65,6 +65,8 @@ interface SettingsState {
   leaderboardJoin: boolean;
   /** Show «مجهول» on the board instead of `userName`. */
   leaderboardHideName: boolean;
+  /** «الحُلّة الملكية»: while I hold a throne (crowns.reignOf) the app wears its title, frame and colours. */
+  royalAttire: boolean;
 
   /** «الحفظ والمراجعة»: all of البعيد is reviewed once every this many days (hifzModel). */
   hifzCycle: number;
@@ -102,6 +104,7 @@ interface SettingsState {
   setVolumeKeyCounter: (on: boolean) => void;
   setAdhkarBrief: (on: boolean) => void;
   setLeaderboardJoin: (on: boolean) => void;
+  setRoyalAttire: (on: boolean) => void;
   setLeaderboardHideName: (on: boolean) => void;
   setHifzPlan: (p: Partial<Pick<SettingsState, 'hifzCycle' | 'hifzWeekly' | 'hifzRemind' | 'hifzRemindAt'>>) => void;
 }
@@ -136,6 +139,7 @@ export const useSettingsStore = create<SettingsState>()(
       adhkarBrief: false,
       leaderboardJoin: true,
       leaderboardHideName: false,
+      royalAttire: true,
       hifzCycle: 14,
       hifzWeekly: 0,
       hifzRemind: true,
@@ -203,6 +207,7 @@ export const useSettingsStore = create<SettingsState>()(
       setAdhkarBrief: (adhkarBrief) => set({ adhkarBrief }),
       setLeaderboardJoin: (leaderboardJoin) => set({ leaderboardJoin }),
       setLeaderboardHideName: (leaderboardHideName) => set({ leaderboardHideName }),
+      setRoyalAttire: (royalAttire) => set({ royalAttire }),
       setHifzPlan: (p) => set(p),
     }),
     {

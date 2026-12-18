@@ -3,7 +3,7 @@ import { useNavigate, useSearchParams } from 'react-router';
 import {
   Award, ChevronLeft, Download, Hand, HandHeart, Moon, Sun, Coins, Smartphone, User,
   Volume2, Check, Navigation, LogIn, LogOut, RefreshCw, Cloud, Sparkles, BookOpen, MoonStar, Star,
-  Clock, Type, Zap, Contrast, LayoutGrid, MapPin, Users, Trophy, EyeOff,
+  Clock, Type, Zap, Contrast, LayoutGrid, MapPin, Users, Trophy, EyeOff, Crown,
   History,
 } from 'lucide-react';
 import type { LucideIcon } from 'lucide-react';
@@ -375,6 +375,8 @@ function LeaderboardPrefs() {
   const setJoin = useSettingsStore((s) => s.setLeaderboardJoin);
   const hide = useSettingsStore((s) => s.leaderboardHideName);
   const setHide = useSettingsStore((s) => s.setLeaderboardHideName);
+  const royal = useSettingsStore((s) => s.royalAttire);
+  const setRoyal = useSettingsStore((s) => s.setRoyalAttire);
   return (
     <Block title="الترتيب" subtitle="يُرفع مجموع نقاطك فقط، لا تفاصيل عبادتك">
       <Group>
@@ -390,6 +392,13 @@ function LeaderboardPrefs() {
           title="إخفاء اسمي في الترتيب"
           hint="يراك الآخرون باسم «مجهول»"
           trailing={<Toggle checked={hide} onChange={setHide} size="sm" label="إخفاء اسمي في الترتيب" hideLabel disabled={!join} />}
+        />
+        <Row
+          Icon={Crown}
+          tone="gold"
+          title="الحُلّة الملكية"
+          hint="ما دمت على العرش يلبس التطبيق ألوانه ولقبك"
+          trailing={<Toggle checked={royal} onChange={setRoyal} size="sm" label="الحُلّة الملكية" hideLabel disabled={!join} />}
         />
         <LinkRow Icon={Trophy} title="عرض الترتيب" to="/leaderboard" />
       </Group>

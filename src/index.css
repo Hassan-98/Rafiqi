@@ -2592,6 +2592,72 @@ html.dark {
   --crown-velvet-deep: #5a1224;
   --crown-pearl: #fbf5e8;
 }
+/* «الحُلّة الملكية» — the app's dress while I sit on a throne (crowns.reignOf,
+   App.tsx sets html[data-reign]). The week's and the month's thrones swap
+   the palette for royal velvet and gold, whatever palette was chosen (these
+   rules come after the palettes and match their specificity); the month's
+   adds a gold dock. The day's throne is the title and frame only (Home). */
+html[data-reign='week'],
+html[data-reign='month'] {
+  --tint: #2b0f1e;
+  --color-cream: #f6eee6;
+  --color-cream-dark: #ecdccf;
+  --color-cream-soft: #fcf7f1;
+  --color-teal: #7a1f45;
+  --color-teal-light: #9b2f5c;
+  --color-teal-dark: #521230;
+  --color-gold: #b8862c;
+  --color-gold-light: #e6c47a;
+  --color-gold-dark: #8a6119;
+  --color-track: #ead9cc;
+  --color-text-primary: #2b1420;
+  --color-text-secondary: #5f4553;
+  --color-text-muted: #917a86;
+  --color-on-accent: #fff8ec;
+  --color-dark-bg: #120710;
+  --color-dark-surface: #1a0b16;
+  --color-dark-card: #241020;
+  --color-dark-border: #3d1d32;
+}
+html[data-reign='week'].dark,
+html[data-reign='month'].dark {
+  --tint: #000000;
+  --color-teal: #8e2a55;
+  --color-teal-light: #e08aae;
+  --color-teal-dark: #5c1534;
+  --color-gold: #ddb45c;
+  --color-gold-light: #f1d595;
+  --color-gold-dark: #b48a3a;
+  --color-dark-bg: #0f060c;
+  --color-dark-surface: #170a13;
+  --color-dark-card: #210e1c;
+  --color-dark-border: #3a1a30;
+  --color-text-secondary: #c9b1bd;
+  --color-text-muted: #937a87;
+  --color-text-on-dark: #f5eae8;
+  --color-on-accent: #fff8ec;
+  --color-track: rgba(245, 234, 232, 0.09);
+}
+/* The hero cards in velvet: teal-light is a text tint in the dark, too pale for the gradient's end. */
+html[data-reign='week'].dark,
+html[data-reign='month'].dark {
+  --gradient-teal: linear-gradient(140deg, var(--color-teal-dark) 0%, var(--color-teal) 60%, #a8386a 100%);
+}
+html[data-reign='month'] [data-dock] {
+  border-color: color-mix(in srgb, var(--color-gold) 60%, transparent);
+  box-shadow:
+    inset 0 1px 0 color-mix(in srgb, var(--color-gold-light) 45%, transparent),
+    0 -10px 28px -16px color-mix(in srgb, var(--color-gold) 70%, transparent);
+}
+html[data-reign='month'] [data-dock] [aria-current='page'],
+html[data-reign='month'] [data-dock] [aria-current='page'] * {
+  color: var(--color-gold-dark);
+}
+html[data-reign='month'].dark [data-dock] [aria-current='page'],
+html[data-reign='month'].dark [data-dock] [aria-current='page'] * {
+  color: var(--color-gold-light);
+}
+
 @keyframes crown-sheen {
   0%,
   58% {

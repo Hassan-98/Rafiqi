@@ -17,7 +17,7 @@ import { HouseView } from '@/components/study/HouseView';
 import { SilatPage } from '@/pages/SilatPage';
 
 type Tab = 'tasks' | 'silat' | 'house' | 'habits';
-const TABS: Tab[] = ['tasks', 'silat', 'house', 'habits'];
+const TABS: Tab[] = ['silat', 'house', 'tasks', 'habits'];
 const SHORT_DAY = ['أحد', 'اثنين', 'ثلاثاء', 'أربعاء', 'خميس', 'جمعة', 'سبت'];
 
 /** Self-contained progress panel: this week's task completion, attendance, lessons this month. */
@@ -147,9 +147,9 @@ export function StudyHubPage() {
         value={tab}
         onChange={setTab}
         options={[
-          { value: 'tasks', label: 'المهام' },
           { value: 'silat', label: 'صلة الرحم' },
           { value: 'house', label: 'المنزل' },
+          { value: 'tasks', label: 'المهام' },
           { value: 'habits', label: 'العادات' },
         ]}
       />

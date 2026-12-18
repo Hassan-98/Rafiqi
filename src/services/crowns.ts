@@ -248,3 +248,43 @@ export function newlyWon(c: Crowns, celebrated: readonly string[]): CrownPeriod[
 export function lostSince(prev: Crowns, next: Crowns, keys: CrownKeys): CrownPeriod[] {
   return CROWN_PERIODS.filter((p) => prev[p]?.who.isMe && prev[p]!.key === keys[p] && !next[p]?.who.isMe);
 }
+
+// ── «العرش»: the winner of the last FINISHED period reigns over the next ──
+/** A throne: last period's #1, held until the period running now closes with someone else on top. */
+export interface Throne {
+  period: CrownPeriod;
+  /** The finished period's key (yesterday, last Saturday, the 1st of last month). */
+  key: string;
+  won: Won;
+  /** Finished periods in a row this person won, this one included. */
+  reign: number;
+}
+export type Reign = Partial<Record<CrownPeriod, Throne>>;
+
+/** Who sits on each throne now: the #1 of the period just before the running one. */
+export function reignOf(log: CrownLog, keys: CrownKeys): Reign {
+  const out: Reign = {};
+  for (const period of CROWN_PERIODS) {
+    const key = shiftKey(period, keys[period], -1);
+    const won = log[momentKey(period, key)];
+    if (!won) continue;
+    let reign = 1;
+    for (const w of pastWinners(log, period, key)) {
+      if (!w || !samePerson(w, won.who)) break;
+      reign++;
+    }
+    out[period] = { period, key, won, reign };
+  }
+  return out;
+}
+
+/** The highest throne I sit on, or null. */
+export const myThrone = (r: Reign): CrownPeriod | null => [...CROWN_PERIODS].reverse().find((p) => r[p]?.won.who.isMe) ?? null;
+
+const ROYAL: Record<CrownPeriod, [string, string]> = {
+  day: ['فارس اليوم', 'فارسة اليوم'],
+  week: ['أمير الأسبوع', 'أميرة الأسبوع'],
+  month: ['سلطان الشهر', 'سلطانة الشهر'],
+};
+/** «سلطان الشهر» / «سلطانة الشهر». */
+export const royalTitle = (p: CrownPeriod, female: boolean) => ROYAL[p][female ? 1 : 0];

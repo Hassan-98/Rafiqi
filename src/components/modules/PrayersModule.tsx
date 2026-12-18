@@ -338,7 +338,7 @@ function DuhaRow({
           className={[
             'w-8 h-8 rounded-full inline-flex items-center justify-center transition-colors duration-200',
             done
-              ? 'bg-[image:var(--gradient-gold)] text-on-accent shadow-[var(--shadow-xs)]'
+              ? 'bg-[image:var(--gradient-gold)] text-[#2a1d05] shadow-[var(--shadow-xs)]'
               : inTime
                 ? 'bg-white dark:bg-dark-card ring-2 ring-gold text-gold-dark dark:text-gold-light'
                 : 'bg-white dark:bg-dark-card border-[1.5px] border-dashed border-gold/50 text-gold-dark/80 dark:text-gold-light/80 hover:border-gold',

@@ -21,12 +21,14 @@ import {
   momentKey,
   pastWinners,
   periodsToRead,
+  reignOf,
   vaultOf,
   wonOf,
   type CrownKeys,
   type CrownLog,
   type CrownPeriod,
   type Crowns,
+  type Reign,
   type Vault,
 } from '@/services/crowns';
 import { toast } from '@/store/toastStore';
@@ -407,6 +409,16 @@ export function useCrownVault(): Vault | null {
   const log = useLeaderboardStore((s) => s.crownLog);
   const join = useSettingsStore((s) => s.leaderboardJoin);
   return useMemo(() => (join && log ? vaultOf(log.won) : null), [log, join]);
+}
+
+/** «العرش»: who reigns from the last finished day / week / month (none while out of the board). */
+export function useReign(): Reign {
+  const log = useLeaderboardStore((s) => s.crownLog);
+  const join = useSettingsStore((s) => s.leaderboardJoin);
+  const day = crownKeys().day;
+  // `day` re-seats the thrones at midnight.
+  // eslint-disable-next-line react-hooks/exhaustive-deps
+  return useMemo(() => (join && log ? reignOf(log.won, crownKeys()) : {}), [log, join, day]);
 }
 
 /** The crowns of the running periods (none while out of the board). */

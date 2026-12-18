@@ -252,8 +252,12 @@ function MindfulCard({
       transition={{ duration: 0.35 }}
       onClick={() => !doneRef.current && finish()}
     >
-      <Star8 size={260} filled={false} className="pointer-events-none fixed -top-24 -end-24 text-gold/[0.12]" />
-      <Star8 size={180} filled={false} className="pointer-events-none fixed -bottom-16 -start-16 text-teal/[0.08]" />
+      {/* Clipped layer: backdrop-blur makes this dialog the containing block of
+          `fixed` children, so bare stars overflowed it and scrolled both ways. */}
+      <div aria-hidden className="pointer-events-none absolute inset-0 overflow-hidden">
+        <Star8 size={260} filled={false} className="absolute -top-24 -end-24 text-gold/[0.12]" />
+        <Star8 size={180} filled={false} className="absolute -bottom-16 -start-16 text-teal/[0.08]" />
+      </div>
       <div
         className="relative min-h-full w-full max-w-xl mx-auto px-7 sm:px-10 flex flex-col justify-center"
         style={{ paddingTop: 'calc(var(--safe-top) + 2.5rem)', paddingBottom: 'calc(var(--safe-bottom) + 2rem)' }}

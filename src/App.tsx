@@ -70,6 +70,8 @@ import { AlertSoundBar } from '@/components/reminders/AlertSoundBar';
 import { UpdateDialog } from '@/components/update/UpdateDialog';
 import { MindfulReminder } from '@/components/mindful/MindfulReminder';
 import { StreakHost } from '@/components/streaks/StreakHost';
+import { useReign } from '@/services/leaderboard';
+import { myThrone } from '@/services/crowns';
 
 // Native-feel easing for screen transitions (decelerate curve).
 const PAGE_EASE = [0.22, 0.61, 0.36, 1] as const;
@@ -635,11 +637,17 @@ export default function App() {
   const fontScale = useSettingsStore((s) => s.fontScale);
   const reduceMotion = useSettingsStore((s) => s.reduceMotion);
   const highContrast = useSettingsStore((s) => s.highContrast);
+  const royalAttire = useSettingsStore((s) => s.royalAttire);
+  const throne = myThrone(useReign());
+  const reign = royalAttire ? throne : null;
 
   useEffect(() => {
     document.documentElement.classList.toggle('dark', darkMode);
     if (palette && palette !== 'emerald') document.documentElement.dataset.palette = palette;
     else delete document.documentElement.dataset.palette;
+    // «الحُلّة الملكية»: the throne I sit on dresses the app (index.css, html[data-reign]).
+    if (reign) document.documentElement.dataset.reign = reign;
+    else delete document.documentElement.dataset.reign;
     // Keep the native status bar in step with the theme — it used to be set
     // once at boot (light) and stayed light over a dark UI after toggling.
     void (async () => {
@@ -657,7 +665,7 @@ export default function App() {
         /* web/desktop — no status bar */
       }
     })();
-  }, [darkMode, palette]);
+  }, [darkMode, palette, reign]);
 
   // OTA updates. Runs from App's effect, not main.tsx, on purpose: it only
   // fires once the tree rendered, which is what confirms a new bundle as good.

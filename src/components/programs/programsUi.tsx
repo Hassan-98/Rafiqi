@@ -187,7 +187,7 @@ export function PathDots({ ev }: { ev: RunEval }) {
               'relative w-full max-w-9 aspect-square rounded-full inline-flex items-center justify-center text-[10px] font-counter tabular-nums transition-colors duration-200',
               isDone
                 ? mark
-                  ? 'bg-[image:var(--gradient-gold)] text-on-accent'
+                  ? 'bg-[image:var(--gradient-gold)] text-[#2a1d05]'
                   : 'bg-teal text-on-accent dark:bg-teal-light/90'
                 : isNow
                   ? 'bg-gold/15 text-gold-dark dark:text-gold-light ring-2 ring-gold motion-safe:animate-pulse'

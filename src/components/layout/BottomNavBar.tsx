@@ -1,6 +1,6 @@
 import React from 'react';
 import { NavLink, useLocation } from 'react-router';
-import { Home, BookOpen, Sparkles, MoonStar, ListChecks, UserRound } from 'lucide-react';
+import { Home, BookOpen, Sparkles, MoonStar, Sprout, UserRound } from 'lucide-react';
 import { hapticsService } from '@/services/HapticsService';
 import { useBadgeStore, unseenBadgeCount } from '@/store/badgeStore';
 
@@ -24,7 +24,7 @@ export const NAV_ITEMS: NavItem[] = [
   // Also hosts برامج التدرّج / حلقات العلم / القضاء / محاسبة الجمعة as tabs.
   { path: '/targets', label: 'عباداتي', Icon: MoonStar, also: ['/qiyam', '/module/qiyam', '/module/fasting', '/programs', '/qada', '/friday-review', '/study/circle'] },
   // «حياتي» (was «مهام وعادات», owner 2026-11-18): المهام، العادات، حلقات العلم، المنزل، صلة الرحم.
-  { path: '/study', label: 'حياتي', Icon: ListChecks, also: ['/habits', '/module/habits', '/silat'] },
+  { path: '/study', label: 'حياتي', Icon: Sprout, also: ['/habits', '/module/habits', '/silat'] },
   { path: '/me', label: 'أنا', Icon: UserRound, also: ['/settings', '/stats', '/more'] },
 ];
 
@@ -61,6 +61,7 @@ export const BottomNavBar = React.memo(function BottomNavBar() {
           tabs stay capped and centred so six don't drift apart on a tablet or a
           narrow desktop window. The active tab is a slim pill behind its icon. */}
       <nav
+        data-dock
         className="lg:hidden fixed inset-x-0 bottom-0 z-30 bg-white/92 dark:bg-dark-surface/92 backdrop-blur-xl border-t border-black/[0.06] dark:border-white/[0.08]"
         style={{ paddingBottom: 'var(--safe-bottom)' }}
         aria-label="التنقل الرئيسي"
@@ -107,6 +108,7 @@ export const BottomNavBar = React.memo(function BottomNavBar() {
 
       {/* Side rail — tablet landscape / desktop */}
       <nav
+        data-dock
         className={[
           'hidden lg:flex fixed inset-y-0 inset-s-0 z-30 w-22 flex-col items-stretch gap-1.5 pt-6 px-2',
           'bg-white/90 dark:bg-dark-surface/90 backdrop-blur-xl',
